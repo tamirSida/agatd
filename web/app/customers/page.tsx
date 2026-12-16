@@ -10,7 +10,8 @@ import { useClients } from "@/lib/use-live";
 
 function Customers({ user }: { user: Person }) {
   const t = useT();
-  const { status, data, retry } = useClients(user);
+  const { status, data: all, retry } = useClients(user);
+  const data = all.filter((c) => c.id !== user.id); // v1 gave workers a client record of their own
   return (
     <>
       <PageHeader title={t("customers")} />
@@ -23,8 +24,8 @@ function Customers({ user }: { user: Person }) {
               <li key={c.id}>
                 <Card className="grid h-full content-start gap-3">
                   <div className="min-w-0">
-                    <h2 className="truncate font-bold"><bdi>{c.name}</bdi></h2>
-                    {[c.contactName, c.address, c.email].filter(Boolean).map((line) => <p key={line} className="truncate text-sm text-muted"><bdi>{line}</bdi></p>)}
+                    <h2 className="font-bold"><bdi className="block w-fit max-w-full truncate">{c.name}</bdi></h2>
+                    {[c.contactName, c.address, c.email].filter(Boolean).map((line) => <p key={line} className="text-sm text-muted"><bdi className="block w-fit max-w-full truncate">{line}</bdi></p>)}
                   </div>
                   {c.phone && (
                     <div className="mt-auto flex gap-2">

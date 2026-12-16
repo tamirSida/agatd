@@ -9,16 +9,17 @@ const VARIANTS = {
   danger: "bg-danger text-white hover:brightness-90",
   dangerGhost: "text-danger hover:bg-danger-soft",
 };
-const SIZES = { sm: "h-9 px-3 text-sm", md: "h-11 px-4 text-[15px]", lg: "h-13 px-6 text-base" };
+const SIZES = { sm: "h-11 px-3 text-sm sm:h-9", md: "h-11 px-4 text-[15px]", lg: "h-13 px-6 text-base" };
 
 type Look = { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES };
 
 export const buttonClass = ({ variant = "primary", size = "md" }: Look = {}, className?: string) =>
   clsx("inline-flex items-center justify-center gap-2 rounded-xl font-medium whitespace-nowrap transition-colors disabled:opacity-50 aria-disabled:opacity-50", VARIANTS[variant], SIZES[size], className);
 
-export function Button({ variant, size, busy, className, children, disabled, type = "button", ...props }: ComponentProps<"button"> & Look & { busy?: boolean }) {
+/** `busy` blocks clicks without `disabled`, which would drop keyboard focus. */
+export function Button({ variant, size, busy, className, children, onClick, type = "button", ...props }: ComponentProps<"button"> & Look & { busy?: boolean }) {
   return (
-    <button type={type} className={buttonClass({ variant, size }, className)} disabled={disabled || busy} aria-busy={busy || undefined} {...props}>
+    <button type={type} className={buttonClass({ variant, size }, className)} aria-disabled={busy || undefined} onClick={busy ? (e) => e.preventDefault() : onClick} {...props}>
       {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
       {children}
     </button>

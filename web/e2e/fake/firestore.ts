@@ -19,7 +19,8 @@ function change(edit: (db: ReturnType<typeof load>) => void) {
   const db = load();
   edit(db);
   localStorage.setItem(KEY, JSON.stringify(encode(db)));
-  queueMicrotask(() => listeners.forEach((l) => l()));
+  // Later than the current event, as with the real SDK, so code can't rely on an instant echo.
+  setTimeout(() => listeners.forEach((l) => l()), 20);
 }
 if (typeof window !== "undefined") window.addEventListener("storage", (e) => e.key === KEY && listeners.forEach((l) => l()));
 
@@ -51,15 +52,15 @@ export const orderBy = (field: string, direction: "asc" | "desc" = "asc") => ({ 
 export const limit = (max: number) => ({ max });
 export const query = (base: Query, ...parts: any[]): Query => parts.reduce((q, p) => ({ ...q, ...(p.filter ? { filters: [...q.filters, p.filter] } : p) }), base);
 
-const snapshot = (ref: Ref) => { const data = load()[ref.collection]?.[ref.id]; return { id: ref.id, ref, exists: () => !!data, data: () => data }; };
+const snapshot = (ref: Ref) => { const data = load()[ref.collection]?.[ref.id]; return { id: ref.id, ref, exists: () => !!data, data: () => data, metadata: { fromCache: false } }; };
 function run(q: Query) {
   let rows = Object.entries(load()[q.collection] ?? {}).filter(([, d]) => q.filters.every((f) => f(d)));
   if (q.order) { const [field, direction] = q.order; rows.sort(([, a], [, b]) => ((a[field]?.ms ?? 0) - (b[field]?.ms ?? 0)) * direction); }
   if (q.max) rows = rows.slice(0, q.max);
   const docs = rows.map(([id]) => snapshot({ collection: q.collection, id }));
-  return { docs, forEach: (f: (d: any) => void) => docs.forEach(f) };
+  return { docs, empty: !docs.length, metadata: { fromCache: false }, forEach: (f: (d: any) => void) => docs.forEach(f) };
 }
-export function onSnapshot(target: any, next: (s: any) => void) {
+export function onSnapshot(target: any, _options: object, next: (s: any) => void) {
   let last = "";
   const emit = () => {
     const result = target.filters ? run(target) : snapshot(target);

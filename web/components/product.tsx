@@ -2,13 +2,13 @@
 import clsx from "clsx";
 import { Heart, Minus, Package, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Fragment, memo, useEffect, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Key } from "@/lib/i18n";
 import { useFormat, useT } from "@/lib/lang";
 import { clampQuantity, formatQuantity, itemId, MAX_QUANTITY } from "@/lib/orders";
 import { useSession } from "@/lib/session";
-import type { Product, Size } from "@/lib/types";
+import type { Product } from "@/lib/types";
 import { useCatalog } from "@/lib/use-catalog";
 import { Button, IconButton } from "./ui/button";
 import { Sheet } from "./ui/sheet";
@@ -26,7 +26,7 @@ export function ProductImage({ src, className, eager }: { src: string | null | u
 
 function useSizeText() {
   const t = useT();
-  return (size: Size | null) => (size ? `${size.value}${size.unit ? ` ${t(`unit_${size.unit}`)}` : ""}` : "");
+  return ({ size, variableWeight }: Product) => (variableWeight ? t("variableWeight") : size ? `${size.value}${size.unit ? ` ${t(`unit_${size.unit}`)}` : ""}` : "");
 }
 
 export function Price({ value, className }: { value: number | null; className?: string }) {
@@ -43,31 +43,33 @@ export function CaseNote({ quantity, packSize }: { quantity: number; packSize: n
   return <span className="text-sm text-muted">{split.rest ? t("casesAndUnits", { n: split.cases, rest: split.rest }) : t("cases", { n: split.cases })}</span>;
 }
 
-export function Stepper({ product, quantity, removable }: { product: Product; quantity: number; removable?: boolean }) {
+export function Stepper({ product, quantity }: { product: Product; quantity: number }) {
   const t = useT();
-  const { setQuantity } = useSession();
+  const { setQuantity, addQuantity } = useSession();
   const [draft, setDraft] = useState(String(quantity));
   useEffect(() => setDraft(String(quantity)), [quantity]);
 
-  const change = (next: number) => {
-    setQuantity(product, next);
-    if (next <= 0) toast(t("removedFromCart", { name: product.name }), { action: { label: t("undo"), onClick: () => setQuantity(product, quantity) } });
+  const remove = () => {
+    setQuantity(product, 0);
+    toast(t("removedFromCart", { name: product.name }), { action: { label: t("undo"), onClick: () => setQuantity(product, quantity) } });
   };
-  const commit = () => {
-    const next = clampQuantity(Number(draft));
-    if (next !== quantity) change(next);
-    else setDraft(String(quantity));
+  // Saved while typing, so the next tap always sees the typed quantity. An empty or zero field waits until it is left.
+  const type = (text: string) => {
+    setDraft(text);
+    const next = clampQuantity(Number(text));
+    if (next > 0 && next !== quantity) setQuantity(product, next);
   };
+  const leave = () => (draft !== "" && Number(draft) === 0 ? remove() : setDraft(String(quantity)));
   return (
     <div role="group" aria-label={`${t("quantity")}: ${product.name}`} className="flex h-11 items-center rounded-xl border border-brand bg-white">
-      <IconButton label={quantity === 1 ? t("remove") : t("decrease")} onClick={() => change(quantity - 1)} className="size-10.5 text-brand">
-        {quantity === 1 && !removable ? <Trash2 className="size-4" /> : <Minus className="size-4" />}
+      <IconButton label={quantity === 1 ? t("remove") : t("decrease")} onClick={() => (quantity <= 1 ? remove() : addQuantity(product, -1))} className="size-10.5 text-brand">
+        {quantity === 1 ? <Trash2 className="size-4" /> : <Minus className="size-4" />}
       </IconButton>
       <input value={draft} inputMode="numeric" aria-label={t("quantity")} maxLength={String(MAX_QUANTITY).length}
-        onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))} onBlur={commit} onFocus={(e) => e.target.select()}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        onChange={(e) => type(e.target.value.replace(/\D/g, ""))} onBlur={leave} onFocus={(e) => e.target.select()}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.select(); } }}
         className="tabular h-full w-full min-w-0 flex-1 bg-transparent text-center text-base font-bold outline-offset-0" />
-      <IconButton label={t("increase")} disabled={quantity >= MAX_QUANTITY} onClick={() => change(quantity + 1)} className="size-10.5 text-brand"><Plus className="size-4" /></IconButton>
+      <IconButton label={t("increase")} disabled={quantity >= MAX_QUANTITY} onClick={() => addQuantity(product, 1)} data-focus-after-change className="size-10.5 text-brand"><Plus className="size-4" /></IconButton>
     </div>
   );
 }
@@ -76,17 +78,26 @@ export function Stepper({ product, quantity, removable }: { product: Product; qu
 export function AddToCart({ product }: { product: Product }) {
   const t = useT();
   const router = useRouter();
-  const { status, user, cart, setQuantity } = useSession();
-  if (user && user.role !== "client") return null;
+  const { status, user, cart, addQuantity } = useSession();
+  const root = useRef<HTMLDivElement>(null);
+  const used = useRef(false);
   const quantity = cart?.find((i) => itemId(i) === product.id)?.quantity ?? 0;
+  const inCart = quantity > 0;
+  // "Add" and the stepper replace each other; keep keyboard focus here when they do.
+  useEffect(() => {
+    if (used.current && !root.current?.contains(document.activeElement)) root.current?.querySelector<HTMLElement>("[data-focus-after-change]")?.focus({ preventScroll: true });
+    used.current = false;
+  }, [inCart]);
+  if (user && user.role !== "client") return null;
+
   const loading = status === "loading" || (status === "ready" && !cart);
-  const add = (n: number) => (user ? setQuantity(product, quantity + n) : router.push("/login"));
+  const add = (n: number) => (user ? addQuantity(product, n) : router.push(`/login?order=1&next=${encodeURIComponent(window.location.pathname + window.location.search)}`));
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
+    <div ref={root} onClickCapture={() => { used.current = true; }} className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
       {quantity > 0
         ? <Stepper product={product} quantity={quantity} />
-        : <Button disabled={loading} onClick={() => add(1)} aria-label={`${t("addToCart")}: ${product.name}`} className="px-2"><Plus className="size-4" aria-hidden />{t("add")}</Button>}
+        : <Button data-focus-after-change disabled={loading} onClick={() => add(1)} aria-label={`${t("addToCart")}: ${product.name}`} className="px-2"><Plus className="size-4" aria-hidden />{t("add")}</Button>}
       {product.packSize > 1 && (
         <Button variant="secondary" disabled={loading || quantity >= MAX_QUANTITY} onClick={() => add(product.packSize)} aria-label={`${t("addCaseLabel", { n: product.packSize })}: ${product.name}`} className="px-2">
           {t("addCase", { n: product.packSize })}
@@ -117,7 +128,7 @@ export const ProductCard = memo(function ProductCard({ product, onOpen }: { prod
         <ProductImage src={product.image} className="aspect-square w-full p-4" />
         <span className="flex flex-1 flex-col gap-1 px-3 sm:px-4">
           <span className="line-clamp-2 leading-snug font-medium"><bdi>{product.name}</bdi></span>
-          <span className="line-clamp-1 text-sm text-muted">{[product.brand, product.country, sizeText(product.size)].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && " · "}<bdi>{part}</bdi></Fragment>)}</span>
+          <span className="line-clamp-1 text-sm text-muted">{[product.brand, product.country, sizeText(product)].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && " · "}<bdi>{part}</bdi></Fragment>)}</span>
           <span className="mt-auto pt-1"><Price value={product.price} className={product.price === null ? "" : "text-lg"} /></span>
         </span>
       </button>
@@ -135,7 +146,7 @@ export function ProductSheet({ id, onClose }: { id: string | null; onClose(): vo
   const product = id ? byId.get(id) : undefined;
   if (!product) return null;
   const specs: [Key, string][] = [
-    ["brand", product.brand], ["category", product.category], ["country", product.country], ["size", sizeText(product.size)],
+    ["brand", product.brand], ["category", product.category], ["country", product.country], ["size", sizeText(product)],
     ["kosher", product.kosher ? t(`kosher_${product.kosher}`) : ""],
     ...product.specs.map((s): [Key, string] => [`spec_${s.key}`, s.value]),
     ["chain", product.chains.join(", ")], ["barcode", product.barcode], ["sku", product.sku],
@@ -150,8 +161,9 @@ export function ProductSheet({ id, onClose }: { id: string | null; onClose(): vo
         <div className="grid content-start gap-4">
           <div>
             <Price value={product.price} className={product.price === null ? "" : "text-2xl"} />
-            <p className="text-sm text-muted">{[product.price !== null && `${t("listPrice")} ${t("perUnit")}`, product.packSize > 1 && t("caseOf", { n: product.packSize })].filter(Boolean).join(" · ")}</p>
+            <p className="text-sm text-muted">{[product.price !== null && (product.variableWeight ? t("listPrice") : `${t("listPrice")} ${t("perUnit")}`), product.packSize > 1 && t("caseOf", { n: product.packSize })].filter(Boolean).join(" · ")}</p>
           </div>
+          {product.variableWeight && <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm text-amber-900">{t("variableWeightNote")}</p>}
           <AddToCart product={product} />
           {product.description && <p className="leading-relaxed" dir="auto">{product.description}</p>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">

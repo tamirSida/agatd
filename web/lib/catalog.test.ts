@@ -43,10 +43,35 @@ describe("parseSheet", () => {
   });
 });
 
+describe("food sizes and chains", () => {
+  const row = (name: string, weight: string, pack = "6", category = "גבינה") =>
+    parseSheet("food", `מקט,ברקוד,גורם אירוז,שם פריט אוטומטי,משקל,קטגוריה אוטומטי\n1,111,${pack},${name},${weight},${category}`)[0]!;
+  it("trusts the amount in the name over the weight column, which often holds the carton's weight", () => {
+    expect(row("עוגיות masini 200 גרם", "3.35").size).toEqual({ value: 200, unit: "g" });
+    expect(row("ריבה 1 ק״ג", "6.45").size).toEqual({ value: 1, unit: "kg" });
+    expect(row("משקה תות 180 מ״ל", "0.18", "6", "משקה").size).toEqual({ value: 0.18, unit: "l" });
+  });
+  it("marks variable-weight products and never invents a case for them", () => {
+    expect(row("גאודה גלגל משקל משתנה", "משתנה", "12")).toMatchObject({ variableWeight: true, packSize: 1, size: null });
+    expect(row("גבינה חצי גלגל", "3.5", "3.5")).toMatchObject({ variableWeight: true, packSize: 1 });
+    expect(row("גבינה פרוסה", "150")).toMatchObject({ variableWeight: false, packSize: 6 });
+  });
+  it("joins chains whose headers are spelled differently", () => {
+    const chains = (header: string) => parseSheet("food", `מקט,ברקוד,שם פריט אוטומטי,${header}\n1,111,א,TRUE`)[0]!.chains;
+    expect(chains("מחסני השוק (בנוני)")).toEqual(chains("מחסני השוק (בינוני)"));
+    expect(chains("סיטי מרקט (SO GOOD )")).toEqual(chains("סיטי מרקט (SO GOOD)"));
+  });
+});
+
 describe("mergeProducts", () => {
   it("keeps ids unique: a repeated barcode falls back to the SKU, exact repeats are dropped", () => {
     const p = (sku: string, name: string) => ({ ...parseSheet("food", food)[0]!, id: "111", sku, name });
     expect(mergeProducts([[p("1", "א")], [p("9", "ב"), p("1", "א")]]).map((x) => x.id)).toEqual(["111", "9"]);
+  });
+  it("gives the same ids however the sheet is sorted", () => {
+    const p = (sku: string) => ({ ...parseSheet("food", food)[0]!, id: "111", sku });
+    const ids = (list: Product[]) => Object.fromEntries(mergeProducts([list]).map((x) => [x.sku, x.id]));
+    expect(ids([p("9"), p("1")])).toEqual(ids([p("1"), p("9")]));
   });
 });
 
@@ -70,6 +95,8 @@ describe("filter, facets and sort", () => {
     const f = facets(all, { ...NO_FILTERS, type: "food", category: "גבינה" });
     expect(f.category).toEqual(["גבינה", "סירופ"]);
     expect(f.brand).toEqual(["מותג"]);
+    expect(facets(all, { ...NO_FILTERS, type: "whiskey" }).kosher).toEqual([]);
+    expect(facets(all, { ...NO_FILTERS, type: "food", kosher: "no" }).kosher).toEqual(["no", "yes"]);
   });
   it("sorts by price with unpriced products last", () => {
     expect(sortProducts(all, "price-asc").at(-1)!.price).toBeNull();

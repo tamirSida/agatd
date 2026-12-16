@@ -1,12 +1,10 @@
 import { doc, setDoc } from "firebase/firestore";
 import { apiFetch, db } from "./firebase";
 
-const MAX_SIDE = 1200;
-
 /** Shrinks a photo in the browser so phone pictures upload quickly. Transparent areas become white. */
-async function shrink(file: File): Promise<Blob> {
+export async function shrinkImage(file: File, maxSide: number): Promise<Blob> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
   const context = canvas.getContext("2d")!;
   context.fillStyle = "white";
@@ -18,7 +16,7 @@ async function shrink(file: File): Promise<Blob> {
 
 /** Uploads a product's image and points the catalog at it. Call refreshCatalog() when done. */
 export async function uploadProductImage(productId: string, file: File): Promise<string> {
-  const response = await apiFetch(`/api/upload?product=${productId}`, { method: "POST", body: await shrink(file) });
+  const response = await apiFetch(`/api/upload?product=${productId}`, { method: "POST", body: await shrinkImage(file, 1200) });
   const { url } = await response.json();
   await setDoc(doc(db, "catalog", "images"), { urls: { [productId]: url } }, { merge: true });
   return url;

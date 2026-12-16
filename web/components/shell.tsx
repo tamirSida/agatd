@@ -2,31 +2,35 @@
 import clsx from "clsx";
 import { CircleUser, ClipboardList, Heart, ImageIcon, Languages, LayoutGrid, LogIn, ShoppingCart, Users, WifiOff, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, type ReactNode } from "react";
 import { toast, Toaster } from "sonner";
+import { useOnline } from "@/lib/dom";
 import type { Key } from "@/lib/i18n";
 import { useLang, useSetLang, useT } from "@/lib/lang";
 import { useSession } from "@/lib/session";
-import { OPEN, useOrders } from "@/lib/use-live";
+import type { OrderStatus } from "@/lib/types";
+import { useOrders } from "@/lib/use-live";
 import { buttonClass } from "./ui/button";
 
 type Item = { href: string; label: Key; icon: LucideIcon; badge?: number };
 
+const PENDING: OrderStatus[] = ["pending"];
+
 /** Counts orders waiting for staff, and announces new ones on whatever page they are. */
 function usePendingOrders() {
   const t = useT();
+  const router = useRouter();
   const { user, isStaff } = useSession();
-  const orders = useOrders(isStaff ? user : null, OPEN, 200);
+  const orders = useOrders(isStaff ? user : null, PENDING, 100);
   const seen = useRef<Set<string> | null>(null);
-  const pending = orders.data.filter((o) => o.status === "pending");
   useEffect(() => {
     if (orders.status !== "ready") { seen.current = null; return; }
     const known = seen.current;
-    if (known) for (const o of pending) if (!known.has(o.id)) toast.info(t("newOrder", { name: o.customer }));
+    if (known) for (const o of orders.data) if (!known.has(o.id)) toast.info(t("newOrder", { name: o.customer }), { duration: 15_000, action: { label: t("openOrder"), onClick: () => router.push(`/orders/${o.id}`) } });
     seen.current = new Set([...(known ?? []), ...orders.data.map((o) => o.id)]);
   }, [orders]); // eslint-disable-line react-hooks/exhaustive-deps
-  return pending.length;
+  return orders.data.length;
 }
 
 function useNavItems(): Item[] {
@@ -46,21 +50,13 @@ function useNavItems(): Item[] {
 const Badge = ({ count, className }: { count?: number; className?: string }) =>
   count ? <span className={clsx("tabular grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-xs font-bold text-white", className)}>{count > 99 ? "99+" : count}</span> : null;
 
-function useOnline() {
-  return useSyncExternalStore((notify) => {
-    window.addEventListener("online", notify);
-    window.addEventListener("offline", notify);
-    return () => { window.removeEventListener("online", notify); window.removeEventListener("offline", notify); };
-  }, () => navigator.onLine, () => true);
-}
-
 export function LanguageButton() {
   const t = useT();
   const lang = useLang();
   const setLang = useSetLang();
   return (
-    <button type="button" onClick={() => setLang(lang === "he" ? "en" : "he")} aria-label={t("language")} className={buttonClass({ variant: "ghost" }, "px-3")}>
-      <Languages className="size-4" aria-hidden />
+    <button type="button" onClick={() => setLang(lang === "he" ? "en" : "he")} className={buttonClass({ variant: "ghost" }, "px-3")}>
+      <Languages className="size-4" aria-hidden /><span className="sr-only">{t("language")}: </span>
       <span lang={lang === "he" ? "en" : "he"}>{lang === "he" ? "English" : "עברית"}</span>
     </button>
   );
@@ -73,6 +69,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { status } = useSession();
   const items = useNavItems();
   const online = useOnline();
+  const follow = (href: string) => () => { if (href === "/" && pathname === "/") window.dispatchEvent(new Event("catalog-home")); };
   const isCurrent = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
@@ -84,7 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {items.length > 0 && (
             <nav aria-label={t("mainNav")} className="hidden flex-1 gap-1 md:flex">
               {items.map(({ href, label, icon: Icon, badge }) => (
-                <Link key={href} href={href} aria-current={isCurrent(href) ? "page" : undefined}
+                <Link key={href} href={href} onClick={follow(href)} aria-current={isCurrent(href) ? "page" : undefined}
                   className={clsx("flex h-11 items-center gap-2 rounded-xl px-3 font-medium transition-colors", isCurrent(href) ? "bg-brand-soft text-brand-deep" : "text-muted hover:text-ink")}>
                   <Icon className="size-4.5" aria-hidden />{t(label)}<Badge count={badge} />
                 </Link>
@@ -106,7 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <ul className="mx-auto flex max-w-lg">
             {items.map(({ href, label, icon: Icon, badge }) => (
               <li key={href} className="flex-1">
-                <Link href={href} aria-current={isCurrent(href) ? "page" : undefined} className={clsx("relative grid h-16 place-content-center justify-items-center gap-1 text-xs font-medium", isCurrent(href) ? "text-brand" : "text-muted")}>
+                <Link href={href} onClick={follow(href)} aria-current={isCurrent(href) ? "page" : undefined} className={clsx("relative grid h-16 place-content-center justify-items-center gap-1 text-xs font-medium", isCurrent(href) ? "text-brand" : "text-muted")}>
                   <Icon className="size-5.5" aria-hidden />{t(label)}<Badge count={badge} className="absolute start-1/2 top-1.5 ms-1" />
                 </Link>
               </li>
@@ -114,7 +111,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </ul>
         </nav>
       )}
-      <Toaster dir={lang === "he" ? "rtl" : "ltr"} position="top-center" richColors closeButton={false} toastOptions={{ style: { fontFamily: "inherit", fontSize: 15 } }} />
+      <div id="announcer" role="status" className="sr-only" />
+      <Toaster dir={lang === "he" ? "rtl" : "ltr"} position="top-center" richColors duration={6000} toastOptions={{ style: { fontFamily: "inherit", fontSize: 15 } }} />
     </>
   );
 }

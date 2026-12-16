@@ -29,6 +29,8 @@ Stored values are unchanged from v1, so both versions can share one database.
 - v1 rules let any signed-in user write their own `users` document, i.e. make themselves admin. Closed.
 - Orders are cancelled, not deleted. Staff see a warning if an order line differs from today's price list.
 - Search covers name, brand, barcode, SKU, country and description, ignoring quotes; filters live in the URL.
+- v1's per-customer brand limits (`allowedBrands`) were already switched off in v1's code, so v2 does not apply them.
+- Products sold by variable weight are marked as such and are never offered by the case.
 - The Google Sheets stay the source of truth for products, read server-side and cached for 10 minutes.
 
 ## Architecture
@@ -43,4 +45,5 @@ Stored values are unchanged from v1, so both versions can share one database.
 - `clients/{uid}`: email, name, agentId, likes[], cart[], lastOrder*, **phone, contactName, address, taxId**
 - `orders/{id}`: v1 fields, **delivery{}, history[], staffNote, documents[]**; new status `shipped`
 - **`catalog/images`**: `urls` map of product id → uploaded image
-- `notifications`, `agents`: v1 only, left as they are
+- `notifications`, `agents`: v1 only, left as they are. v2 orders don't ring v1's bell and v1 shows `shipped` as "unknown",
+  so staff should move to v2 together with the customers

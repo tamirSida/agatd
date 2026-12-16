@@ -1,12 +1,14 @@
 "use client";
 import { onIdTokenChanged, signOut as firebaseSignOut } from "firebase/auth";
-import { arrayRemove, arrayUnion, doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { arrayRemove, arrayUnion, doc, updateDoc } from "firebase/firestore";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { announce } from "./dom";
 import { auth, db } from "./firebase";
 import { useT } from "./lang";
-import { setCartQuantity } from "./orders";
+import { itemId, setCartQuantity } from "./orders";
 import { toClient, toPerson } from "./records";
+import { watchDocument } from "./watch";
 import type { ClientProfile, Person, Product, StoredItem } from "./types";
 
 type Session = {
@@ -18,8 +20,10 @@ type Session = {
   cart: StoredItem[] | null;
   likes: Set<string>;
   isStaff: boolean;
+  /** Edits the newest cart, so quick repeated taps build on each other. */
+  updateCart(edit: (cart: StoredItem[]) => StoredItem[]): void;
   setQuantity(product: Product, quantity: number): void;
-  replaceCart(cart: StoredItem[]): void;
+  addQuantity(product: Product, change: number): void;
   toggleLike(id: string): void;
   signOut(): Promise<void>;
 };
@@ -32,7 +36,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState<string | null | undefined>();
   const [profile, setProfile] = useState<Person | null | "error" | undefined>();
   const [client, setClient] = useState<{ profile: ClientProfile; cart: StoredItem[]; likes: Set<string> } | null>(null);
-  // The newest cart, so quick repeated taps build on each other instead of on the last render.
   const cartRef = useRef<StoredItem[] | null>(null);
 
   useEffect(() => onIdTokenChanged(auth, (u) => setUid(u?.uid ?? null)), []);
@@ -40,7 +43,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setProfile(undefined);
     if (!uid) return;
-    return onSnapshot(doc(db, "users", uid), (s) => setProfile(s.exists() ? toPerson(s.id, s.data()) : null), () => setProfile("error"));
+    return watchDocument(doc(db, "users", uid), (s) => setProfile(s.exists() ? toPerson(s.id, s.data()) : null), () => setProfile("error"));
   }, [uid]);
 
   const user = typeof profile === "object" ? profile : null;
@@ -50,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setClient(null);
     cartRef.current = null;
     if (!uid || !isClient) return;
-    return onSnapshot(doc(db, "clients", uid), (s) => {
+    return watchDocument(doc(db, "clients", uid), (s) => {
       const data = s.data();
       if (!data) return;
       cartRef.current = data.cart ?? [];
@@ -63,14 +66,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     updateDoc(doc(db, "clients", uid), fields).catch(() => toast.error(t("actionFailed")));
   }, [uid, t]);
 
-  const replaceCart = useCallback((cart: StoredItem[]) => {
+  const updateCart = useCallback((edit: (cart: StoredItem[]) => StoredItem[]) => {
+    const before = cartRef.current;
+    const cart = before && edit(before);
+    if (!cart || cart === before) return;
     cartRef.current = cart;
+    // Shown at once: Firestore's own echo can arrive after the next tap, such as "Place order".
+    setClient((c) => c && { ...c, cart });
     save({ cart });
   }, [save]);
 
   const setQuantity = useCallback((product: Product, quantity: number) => {
-    if (cartRef.current) replaceCart(setCartQuantity(cartRef.current, product, quantity));
-  }, [replaceCart]);
+    updateCart((cart) => setCartQuantity(cart, product, quantity));
+    announce(quantity > 0 ? t("inCart", { n: quantity, name: product.name }) : t("removedFromCart", { name: product.name }));
+  }, [updateCart, t]);
+  const addQuantity = useCallback((product: Product, change: number) => {
+    setQuantity(product, (cartRef.current?.find((i) => itemId(i) === product.id)?.quantity ?? 0) + change);
+  }, [setQuantity]);
 
   const likes = client?.likes ?? NO_LIKES;
   const toggleLike = useCallback((id: string) => save({ likes: likes.has(id) ? arrayRemove(id) : arrayUnion(id) }), [likes, save]);
@@ -81,9 +93,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return {
       status, user: status === "ready" ? user : null, client: client?.profile ?? null, cart: client?.cart ?? null, likes,
       isStaff: status === "ready" && user?.role !== "client",
-      setQuantity, replaceCart, toggleLike, signOut: () => firebaseSignOut(auth),
+      updateCart, setQuantity, addQuantity, toggleLike,
+      signOut: () => { sessionStorage.removeItem("checkout"); return firebaseSignOut(auth); },
     };
-  }, [uid, profile, user, client, likes, setQuantity, replaceCart, toggleLike]);
+  }, [uid, profile, user, client, likes, updateCart, setQuantity, addQuantity, toggleLike]);
 
   return <SessionContext value={value}>{children}</SessionContext>;
 }

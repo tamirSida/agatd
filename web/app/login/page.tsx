@@ -8,20 +8,16 @@ import { Button, IconButton } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
 import { Card } from "@/components/ui/states";
 import { auth } from "@/lib/firebase";
+import { usePageTitle } from "@/lib/dom";
 import type { Key } from "@/lib/i18n";
 import { useLang, useT } from "@/lib/lang";
+import { safeNext } from "@/lib/navigation";
 import { sendPasswordLink } from "@/lib/people-actions";
 import { useSession } from "@/lib/session";
 
 const errorKey = (code: string): Key =>
   code === "auth/network-request-failed" ? "networkError" : code === "auth/too-many-requests" ? "tooManyAttempts"
     : ["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password", "auth/invalid-email", "auth/user-disabled"].includes(code) ? "badCredentials" : "actionFailed";
-
-/** Only paths inside this site, so a crafted link can't send people elsewhere after signing in. */
-const safeNext = () => {
-  const next = new URLSearchParams(window.location.search).get("next") ?? "";
-  return /^\/[\w-][\w\-/]*$/.test(next) ? next : null;
-};
 
 export default function LoginPage() {
   const t = useT();
@@ -34,8 +30,12 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ key: Key; error: boolean } | null>(null);
 
+  const [toOrder, setToOrder] = useState(false);
+  useEffect(() => setToOrder(new URLSearchParams(window.location.search).has("order")), []);
+  usePageTitle(t("signIn"));
+
   useEffect(() => {
-    if (status === "ready") router.replace(safeNext() ?? (user!.role === "client" ? "/" : "/orders"));
+    if (status === "ready") router.replace(safeNext(new URLSearchParams(window.location.search).get("next"), window.location.origin) ?? (user!.role === "client" ? "/" : "/orders"));
     else if (status === "blocked") router.replace("/account");
   }, [status, user, router]);
 
@@ -66,7 +66,7 @@ export default function LoginPage() {
     <div className="mx-auto grid max-w-md gap-6 pt-4 sm:pt-12">
       <div className="grid gap-1 text-center">
         <h1 className="text-2xl font-bold">{t("signInTitle")}</h1>
-        <p className="text-muted">{t("signInBody")}</p>
+        <p className="text-muted">{t(toOrder ? "signInToOrder" : "signInBody")}</p>
       </div>
       <Card>
         <form onSubmit={submit} className="grid gap-4">

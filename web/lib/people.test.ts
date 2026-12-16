@@ -5,7 +5,8 @@ describe("people", () => {
   it("generates readable passwords of sufficient strength", () => {
     const all = new Set(Array.from({ length: 50 }, generatePassword));
     expect(all.size).toBe(50);
-    for (const p of all) expect(p).toMatch(/^[a-hjkmnp-z2-9]{4}(-[a-hjkmnp-z2-9]{4}){2}$/);
+    // Starting with a digit would reorder the groups inside Hebrew text.
+    for (const p of all) expect(p).toMatch(/^[a-hjkmnp-z][a-hjkmnp-z2-9]{3}(-[a-hjkmnp-z2-9]{4}){2}$/);
   });
   it("turns Israeli numbers into WhatsApp links", () => {
     expect(whatsappUrl("054-123 4567", "שלום")).toBe("https://wa.me/972541234567?text=%D7%A9%D7%9C%D7%95%D7%9D");

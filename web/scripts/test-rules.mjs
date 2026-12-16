@@ -15,7 +15,7 @@ const users = {
   admin: { role: "admin" }, worker: { role: "agent" }, other: { role: "agent" }, buyer: { role: "client", name: "B" },
   blocked: { role: "client", active: false }, firedAdmin: { role: "admin", active: false },
 };
-const clients = { buyer: { agentId: "worker", cart: [], email: "buyer@x.co" }, blocked: { agentId: "worker" } };
+const clients = { buyer: { agentId: "worker", cart: [], email: "buyer@x.co", name: "B" }, blocked: { agentId: "worker" } };
 const order = { clientId: "buyer", clientEmail: "buyer@x.co", clientName: "B", agentId: "worker", items: [{ barcode: "1" }], notes: "", status: "pending", createdAt: now, updatedAt: now };
 
 const mocks = [
@@ -52,15 +52,28 @@ yes("anyone signed in reads their own profile", "blocked", "get", "users/blocked
 yes("a customer reads their worker's contact details", "buyer", "get", "users/worker", { before: users.worker });
 no("a customer cannot read other people", "buyer", "get", "users/other", { before: users.other });
 no("a customer cannot list people", "buyer", "list", "users/x", { before: users.other });
+no("a customer cannot rename their business", "buyer", "update", "users/buyer", { before: users.buyer, after: { ...users.buyer, name: "Other" } });
+yes("a worker edits their own name", "worker", "update", "users/worker", { before: users.worker, after: { ...users.worker, name: "W" } });
 // clients
+no("profile fields must be text", "buyer", "update", "clients/buyer", { before: clients.buyer, after: { ...clients.buyer, address: { a: 1 } } });
+yes("a customer saves delivery details", "buyer", "update", "clients/buyer", { before: clients.buyer, after: { ...clients.buyer, address: "x", phone: "054", contactName: "c" } });
 yes("a customer edits their cart", "buyer", "update", "clients/buyer", { before: clients.buyer, after: { ...clients.buyer, cart: [{ barcode: "1" }] } });
 no("a customer cannot reassign themselves", "buyer", "update", "clients/buyer", { before: clients.buyer, after: { ...clients.buyer, agentId: "other" } });
 no("a deactivated customer cannot use the cart", "blocked", "update", "clients/blocked", { before: clients.blocked, after: { agentId: "worker", cart: [] } });
 yes("a worker reads an assigned customer", "worker", "get", "clients/buyer", { before: clients.buyer });
 no("a worker cannot read someone else's customer", "other", "get", "clients/buyer", { before: clients.buyer });
+yes("v1: a worker creates their own client record", "worker", "create", "clients/worker", { after: { agentId: "worker", likes: [], allowedBrands: [] } });
+no("a customer cannot create a client record", "buyer", "create", "clients/buyer", { after: { agentId: "worker" } });
+yes("a worker lists assigned customers", "worker", "list", "clients/buyer", { before: clients.buyer });
 // orders
+yes("a worker lists assigned orders", "worker", "list", "orders/o", { before: order });
+no("an unassigned order is hidden from workers", "worker", "get", "orders/o", { before: { ...order, agentId: null } });
+no("a missing worker field is not a match", "worker", "get", "clients/x", { before: { email: "x" } });
 yes("a customer places an order (v1 shape)", "buyer", "create", "orders/o", { after: order });
 yes("a customer places an order (v2 shape)", "buyer", "create", "orders/o", { after: { ...order, delivery: { address: "x" }, history: [] } });
+no("no orders under another business's name", "buyer", "create", "orders/o", { after: { ...order, clientName: "Other" } });
+yes("v1 sends no name for unnamed customers", "buyer", "create", "orders/o", { after: { ...order, clientName: null } });
+no("cancelling cannot rewrite history", "buyer", "update", "orders/o", { before: { ...order, history: [{ by: "B" }] }, after: { ...order, status: "cancelled", history: [{ by: "X" }, { status: "cancelled" }] } });
 no("no orders on behalf of others", "other", "create", "orders/o", { after: order });
 no("no orders routed to another worker", "buyer", "create", "orders/o", { after: { ...order, agentId: "other" } });
 no("no pre-completed orders", "buyer", "create", "orders/o", { after: { ...order, status: "completed" } });
@@ -84,6 +97,8 @@ no("a worker cannot delete an order", "worker", "delete", "orders/o", { before: 
 yes("the image map is public", null, "get", "catalog/images", { before: { urls: {} } });
 no("a worker cannot change images", "worker", "create", "catalog/images", { after: { urls: {} } });
 yes("v1 order notifications still work", "buyer", "create", "notifications/n", { after: { clientId: "buyer", recipientId: "worker", agentId: "worker", read: false, createdAt: now } });
+no("no notifications to other people", "buyer", "create", "notifications/n", { after: { clientId: "buyer", recipientId: "other", read: false } });
+yes("v1 admin broadcast still works", "buyer", "create", "notifications/n", { after: { clientId: "buyer", recipientType: "admin_broadcast", message: "m", agentId: null, read: false } });
 no("no notifications in someone else's name", "buyer", "create", "notifications/n", { after: { clientId: "other", recipientId: "worker", read: false } });
 
 const response = await fetch(`https://firebaserules.googleapis.com/v1/projects/${PROJECT}:test`, {

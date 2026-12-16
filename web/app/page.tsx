@@ -1,15 +1,15 @@
 "use client";
-import { Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { SearchX, SlidersHorizontal } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ProductCard, PRODUCT_GRID, ProductSheet, useProductSheet } from "@/components/product";
-import { Button, IconButton } from "@/components/ui/button";
-import { Select, SelectField } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { SearchField, Select, SelectField } from "@/components/ui/field";
 import { Sheet } from "@/components/ui/sheet";
 import { ErrorMessage, Message, Pills, Skeleton } from "@/components/ui/states";
 import { applyFilters, facets, NO_FILTERS, SORTS, sortProducts, type Filters, type Sort } from "@/lib/catalog";
+import { usePageTitle } from "@/lib/dom";
 import type { Key } from "@/lib/i18n";
 import { useFormat, useT } from "@/lib/lang";
-import { useSession } from "@/lib/session";
 import { PRODUCT_TYPES, type ProductType } from "@/lib/types";
 import { useCatalog } from "@/lib/use-catalog";
 
@@ -36,13 +36,13 @@ function writeView(view: View) {
     if (value && !(key === "sort" && value === "default")) url.searchParams.set(key, value === true ? "1" : String(value));
     else url.searchParams.delete(key);
   }
-  if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  // Only our own flag: with Next's internal state passed back, the router would not learn about the new URL.
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state?.productSheet ? { productSheet: true } : null, "", url);
 }
 
 export default function CatalogPage() {
   const t = useT();
   const { number } = useFormat();
-  const { isStaff } = useSession();
   const { status, products, reload } = useCatalog();
   const [view, setView] = useState<View>(DEFAULT_VIEW);
   const [ready, setReady] = useState(false);
@@ -53,7 +53,17 @@ export default function CatalogPage() {
 
   // The filters live in the URL, so a filtered view can be shared and survives a reload.
   useEffect(() => { setView(readView()); setReady(true); }, []);
-  useEffect(() => { if (ready) writeView(view); }, [view, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => writeView(view), 250);
+    return () => clearTimeout(timer);
+  }, [view, ready]);
+  useEffect(() => {
+    const reset = () => { setView(DEFAULT_VIEW); setCount(PAGE); window.scrollTo(0, 0); };
+    window.addEventListener("catalog-home", reset);
+    return () => window.removeEventListener("catalog-home", reset);
+  }, []);
+  usePageTitle(t("catalog"));
 
   const set = useCallback((change: Partial<View>) => { setView((v) => ({ ...v, ...change })); setCount(PAGE); }, []);
   const deferred = useDeferredValue(view);
@@ -69,13 +79,13 @@ export default function CatalogPage() {
   }, [hasMore, count]);
 
   const choice = (label: Key, values: string[]) => [{ value: "", label: t(label) }, ...values.map((v) => ({ value: v, label: v }))];
-  const selects = [
+  const selects = ([
     { key: "category", options: choice("category", options.category) },
     { key: "brand", options: choice("brand", options.brand) },
     { key: "country", options: choice("country", options.country) },
-    { key: "kosher", options: [{ value: "", label: t("kosher") }, ...(["yes", "passover", "no"] as const).map((v) => ({ value: v, label: t(`kosher_${v}`) }))] },
-    ...(isStaff ? [{ key: "chain", options: choice("chain", options.chain) }] as const : []),
-  ] as const;
+    { key: "kosher", options: [{ value: "", label: t("kosher") }, ...(["yes", "passover", "no"] as const).filter((v) => options.kosher.includes(v)).map((v) => ({ value: v, label: t(`kosher_${v}`) }))] },
+    { key: "chain", options: choice("chain", options.chain) },
+  ] as const).filter((s) => s.options.length > 1); // whisky has no kosher data, and only staff get chains
   const sortOptions = SORTS.map((s) => ({ value: s, label: t(`sort_${s}`) }));
   const active = selects.filter((s) => view[s.key]);
   const clear = () => set({ ...NO_FILTERS, type: view.type });
@@ -85,19 +95,14 @@ export default function CatalogPage() {
       <h1 className="sr-only">{t("catalog")}</h1>
       <div className="grid gap-3">
         <div className="flex gap-2">
-          <div role="search" className="relative flex-1">
-            <Search className="pointer-events-none absolute inset-y-0 start-3.5 my-auto size-5 text-muted" aria-hidden />
-            <input type="search" value={view.q} onChange={(e) => set({ q: e.target.value })} placeholder={t("searchPlaceholder")} aria-label={t("search")} enterKeyHint="search"
-              className="h-12 w-full rounded-xl border border-line bg-white ps-11 pe-11 text-base transition-colors hover:border-brand/50 focus:border-brand [&::-webkit-search-cancel-button]:hidden" />
-            {view.q && <IconButton label={t("clear")} onClick={() => set({ q: "" })} className="absolute inset-y-0 end-0.5 my-auto"><X className="size-4" /></IconButton>}
-          </div>
+          <SearchField label={t("searchPlaceholder")} value={view.q} onChange={(q) => set({ q })} className="flex-1" />
           <Button variant="secondary" className="h-12 px-3 md:hidden" onClick={() => setShowFilters(true)}>
             <SlidersHorizontal className="size-4" aria-hidden />{t("filters")}
             {active.length > 0 && <span className="tabular grid size-5 place-items-center rounded-full bg-brand text-xs text-white">{active.length}</span>}
           </Button>
         </div>
         <Pills label={t("category")} value={view.isNew ? "new" : view.type || "all"}
-          onChange={(v) => set({ isNew: v === "new", type: v === "all" || v === "new" ? "" : v, category: "", brand: "", country: "" })}
+          onChange={(v) => set({ isNew: v === "new", type: v === "all" || v === "new" ? "" : v, category: "", brand: "", country: "", kosher: "", chain: "" })}
           options={[{ value: "all", label: t("all") }, { value: "new", label: t("newOnly") }, ...PRODUCT_TYPES.map((type) => ({ value: type, label: t(`type_${type}`) }))]} />
         <div className="hidden grid-cols-5 gap-2 md:grid">
           {selects.map((s) => <Select key={s.key} aria-label={s.options[0]!.label} value={view[s.key]} active={!!view[s.key]} options={[...s.options]} onChange={(e) => set({ [s.key]: e.target.value })} />)}

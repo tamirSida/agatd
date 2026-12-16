@@ -16,6 +16,8 @@ export type Product = {
   description: string;
   price: number | null;
   packSize: number;
+  /** Weighed on delivery, so a list price is not the price of one piece. */
+  variableWeight: boolean;
   isNew: boolean;
   kosher: "yes" | "no" | "passover" | null;
   size: Size | null;
@@ -43,6 +45,8 @@ export type ClientProfile = {
 
 export const ORDER_STATUSES = ["pending", "processing", "shipped", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const OPEN: OrderStatus[] = ["pending", "processing", "shipped"];
+export const CLOSED: OrderStatus[] = ["completed", "cancelled"];
 
 /** A cart or order line as stored. v1 fields stay so both versions can read it. */
 export type StoredItem = {
@@ -61,7 +65,7 @@ export type StoredItem = {
   addedAt?: string;
 };
 
-export type OrderItem = { productId: string; barcode: string; name: string; quantity: number; unitPrice: number | null; packSize: number };
+export type OrderItem = { productId: string; sku: string; barcode: string; name: string; quantity: number; unitPrice: number | null; packSize: number };
 export type HistoryEntry = { status: OrderStatus; at: Date | null; by: string };
 export type OrderDocument = { name: string; pathname: string; size: number };
 export type Delivery = { contactName: string; phone: string; address: string };

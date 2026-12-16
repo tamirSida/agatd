@@ -1,5 +1,5 @@
 import { arrayUnion, collection, doc, runTransaction, serverTimestamp, Timestamp, updateDoc, writeBatch } from "firebase/firestore";
-import { apiFetch, db } from "./firebase";
+import { apiFetch, auth, db } from "./firebase";
 import { nextStatuses, toCartItem, type CartLine } from "./orders";
 import type { ClientProfile, Delivery, Order, OrderStatus, Person } from "./types";
 
@@ -8,7 +8,8 @@ export async function placeOrder(user: Person, client: ClientProfile, lines: Car
   const order = doc(collection(db, "orders"));
   const batch = writeBatch(db);
   batch.set(order, {
-    clientId: user.id, clientEmail: user.email, clientName: client.name, agentId: client.agentId,
+    // The rules compare these with the signed-in account.
+    clientId: user.id, clientEmail: auth.currentUser!.email, clientName: client.name === client.email ? null : client.name, agentId: client.agentId,
     items: lines.flatMap((l) => (l.product ? [toCartItem(l.product, l.quantity)] : [])),
     notes: notes.trim(), delivery, status: "pending",
     history: [{ status: "pending", at: Timestamp.now(), by: client.name }],
@@ -35,13 +36,10 @@ const update = (order: Order, fields: Record<string, unknown>) => updateDoc(doc(
 export const saveStaffNote = (order: Order, staffNote: string) => update(order, { staffNote: staffNote.trim() });
 export const assignOrder = (order: Order, agentId: string | null) => update(order, { agentId });
 
-export const DOCUMENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-export const MAX_DOCUMENT_BYTES = 4_000_000;
-
-export async function attachDocument(order: Order, file: File) {
+export async function attachDocument(order: Order, file: Blob, name: string) {
   const response = await apiFetch(`/api/orders/${order.id}/documents`, { method: "POST", body: file, headers: { "Content-Type": file.type } });
   const { pathname } = await response.json();
-  await update(order, { documents: arrayUnion({ name: file.name.slice(0, 120), pathname, size: file.size }) });
+  await update(order, { documents: arrayUnion({ name: name.slice(0, 120), pathname, size: file.size }) });
 }
 
 export async function openDocument(order: Order, pathname: string) {

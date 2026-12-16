@@ -2,6 +2,7 @@
 import clsx from "clsx";
 import { CircleAlert, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { usePageTitle } from "@/lib/dom";
 import { useT } from "@/lib/lang";
 import { Button } from "./button";
 
@@ -16,11 +17,13 @@ export function SkeletonList({ rows = 4, className = "h-24" }: { rows?: number; 
   );
 }
 
-export function Message({ icon: Icon, title, body, children }: { icon: LucideIcon; title: string; body?: string; children?: ReactNode }) {
+/** `page`: this message is the whole page, so its title is the main heading. */
+export function Message({ icon: Icon, title, body, page, children }: { icon: LucideIcon; title: string; body?: string; page?: boolean; children?: ReactNode }) {
+  const Heading = page ? "h1" : "h2";
   return (
     <div className="mx-auto grid max-w-sm justify-items-center gap-2 px-4 py-16 text-center animate-fade">
       <div className="mb-2 grid size-16 place-items-center rounded-full bg-brand-soft text-brand"><Icon className="size-7" aria-hidden /></div>
-      <h2 className="text-lg font-bold">{title}</h2>
+      <Heading className="text-lg font-bold">{title}</Heading>
       {body && <p className="text-muted">{body}</p>}
       {children && <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>}
     </div>
@@ -37,6 +40,7 @@ export const Card = ({ className, flush, children }: { className?: string; flush
   <section className={clsx("rounded-2xl border border-line bg-white shadow-card", !flush && "p-4 sm:p-5", className)}>{children}</section>;
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+  usePageTitle(title);
   return (
     <div className="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">{title}</h1>
@@ -46,7 +50,7 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
 }
 
 /** Mutually exclusive options shown as a row of pills. */
-export function Pills<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange(v: NoInfer<T>): void; options: { value: NoInfer<T>; label: string; count?: number }[] }) {
+export function Pills<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange(v: NoInfer<T>): void; options: { value: NoInfer<T>; label: string; count?: number | string }[] }) {
   return (
     <div role="group" aria-label={label} className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0">
       {options.map((o) => (

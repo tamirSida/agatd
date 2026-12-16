@@ -3,7 +3,7 @@ import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where, wri
 import { auth, db } from "./firebase";
 import { firebaseConfig } from "./firebase-config";
 import { generatePassword } from "./people";
-import type { Role } from "./types";
+import { OPEN, type Role } from "./types";
 
 export type PersonInput = { name: string; email: string; phone: string; role: Role; agentId: string | null; contactName: string; address: string; taxId: string };
 
@@ -41,7 +41,7 @@ export async function updatePerson(id: string, input: PersonInput, previousAgent
   if (input.role === "client") {
     batch.set(doc(db, "clients", id), clientFields(input), { merge: true });
     if (input.agentId !== previousAgentId) {
-      const open = await getDocs(query(collection(db, "orders"), where("clientId", "==", id), where("status", "in", ["pending", "processing", "shipped"])));
+      const open = await getDocs(query(collection(db, "orders"), where("clientId", "==", id), where("status", "in", OPEN)));
       open.forEach((o) => batch.update(o.ref, { agentId: input.agentId, updatedAt: serverTimestamp() }));
     }
   }

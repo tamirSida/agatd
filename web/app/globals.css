@@ -5,6 +5,7 @@
   --color-ink: #10243e;
   --color-muted: #55667b;
   --color-line: #dce3eb;
+  --color-field: #7f8fa4; /* input borders: 3:1 on white */
   --color-page: #f4f6f9;
   --color-brand: #0067ac;
   --color-brand-deep: #004f86;
@@ -20,11 +21,11 @@
 }
 
 @layer base {
-  html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+  html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; scroll-padding-block: 5rem; /* clear of the fixed bars */ }
   body { @apply bg-page text-ink font-sans antialiased; }
   button, [role="button"], select, label[for] { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
-  :focus-visible { outline: 3px solid color-mix(in srgb, var(--color-brand) 55%, transparent); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
   h1, h2, h3 { text-wrap: balance; }
 }
 
@@ -32,13 +33,19 @@
 @utility scrollbar-none { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
 /* Room for the fixed mobile navigation, including the iPhone home indicator. */
 @utility pb-nav { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+
+/* Messages stay usable above an open dialog, with a full-size button and readable green. */
+[data-sonner-toaster][data-sonner-theme] { --success-text: #065f46; }
+[data-sonner-toast] { pointer-events: auto !important; }
+[data-sonner-toast] [data-button] { height: 2.75rem !important; padding-inline: 1rem !important; font-size: 0.9375rem !important; }
+
 @utility bottom-nav { bottom: calc(4rem + env(safe-area-inset-bottom)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 @media print {
-  .no-print { display: none !important; }
+  .no-print, [data-sonner-toaster] { display: none !important; }
   body { background: white; }
   main { padding: 0 !important; }
 }

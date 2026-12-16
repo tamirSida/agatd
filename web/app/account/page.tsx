@@ -9,17 +9,22 @@ import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
 import { Card, PageHeader, SkeletonList } from "@/components/ui/states";
 import { auth, db } from "@/lib/firebase";
+import { focusFirstError } from "@/lib/dom";
 import { useT } from "@/lib/lang";
+import { isPhone } from "@/lib/people";
 import { useSession } from "@/lib/session";
 import type { ClientProfile, Person } from "@/lib/types";
 
 function Details({ user, client }: { user: Person; client: ClientProfile | null }) {
   const t = useT();
-  const [form, setForm] = useState({ name: user.name, phone: user.phone || client?.phone || "", contactName: client?.contactName ?? "", address: client?.address ?? "" });
+  const [form, setForm] = useState({ name: user.name, phone: client?.phone || user.phone, contactName: client?.contactName ?? "", address: client?.address ?? "" });
   const [busy, setBusy] = useState(false);
+  const [phoneError, setPhoneError] = useState(false);
   const field = (key: keyof typeof form) => ({ value: form[key], onChange: (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value }) });
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (form.phone.trim() && !isPhone(form.phone)) { setPhoneError(true); return focusFirstError(); }
+    setPhoneError(false);
     setBusy(true);
     const batch = writeBatch(db);
     // A business's name is set by an admin: it appears on its orders.
@@ -34,9 +39,9 @@ function Details({ user, client }: { user: Person; client: ClientProfile | null 
         <h2 className="text-lg font-bold">{t("myDetails")}</h2>
         <TextField label={t(client ? "businessName" : "fullName")} required maxLength={120} disabled={!!client} autoComplete="name" {...field("name")} />
         <TextField label={t("email")} dir="ltr" className="rtl:text-right" disabled value={user.email} readOnly />
-        {client && <TextField label={t("contactName")} autoComplete="name" {...field("contactName")} />}
-        <TextField label={t("phone")} type="tel" dir="ltr" className="rtl:text-right" maxLength={40} autoComplete="tel" {...field("phone")} />
-        {client && <TextField label={t("address")} autoComplete="street-address" {...field("address")} />}
+        {client && <TextField label={t("contactName")} maxLength={120} autoComplete="name" {...field("contactName")} />}
+        <TextField label={t("phone")} type="tel" dir="ltr" className="rtl:text-right" maxLength={40} error={phoneError ? t("invalidPhone") : undefined} autoComplete="tel" {...field("phone")} />
+        {client && <TextField label={t("address")} maxLength={300} autoComplete="street-address" {...field("address")} />}
         <Button type="submit" busy={busy}>{t("save")}</Button>
       </form>
     </Card>

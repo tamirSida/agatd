@@ -2,44 +2,61 @@
 import { ShoppingCart, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Guard } from "@/components/guard";
 import { CaseNote, Price, ProductImage, Stepper } from "@/components/product";
 import { Button, buttonClass, IconButton } from "@/components/ui/button";
 import { TextArea, TextField } from "@/components/ui/field";
 import { Card, ErrorMessage, Message, PageHeader, SkeletonList } from "@/components/ui/states";
-import { useFormat, useT } from "@/lib/lang";
+import type { Key } from "@/lib/i18n";
+import { announce, focusFirstError, useOnline } from "@/lib/dom";
+import { useT } from "@/lib/lang";
 import { placeOrder } from "@/lib/order-actions";
-import { cartTotals, itemId, MAX_LINES, resolveCart } from "@/lib/orders";
+import { isPhone } from "@/lib/people";
+import { cartTotals, itemId, MAX_LINES, resolveCart, type CartLine } from "@/lib/orders";
 import { useSession } from "@/lib/session";
 import type { ClientProfile, Person, StoredItem } from "@/lib/types";
 import { useCatalog } from "@/lib/use-catalog";
 
+/** Delivery details and notes survive going back to the catalog for one more product. */
+function useCheckoutDraft(initial: { contactName: string; phone: string; address: string; notes: string }) {
+  const [draft, setDraft] = useState(() => ({ ...initial, ...JSON.parse(sessionStorage.getItem("checkout") ?? "{}") }));
+  const set = (change: Partial<typeof initial>) => {
+    const next = { ...draft, ...change };
+    setDraft(next);
+    sessionStorage.setItem("checkout", JSON.stringify(next));
+  };
+  return [draft, set] as const;
+}
+
 function Cart({ user, client, cart }: { user: Person; client: ClientProfile; cart: StoredItem[] }) {
   const t = useT();
-  const { money } = useFormat();
   const router = useRouter();
   const { byId } = useCatalog();
-  const { replaceCart } = useSession();
-  const [delivery, setDelivery] = useState({ contactName: client.contactName, phone: client.phone || user.phone, address: client.address });
-  const [notes, setNotes] = useState("");
+  const online = useOnline();
+  const { updateCart } = useSession();
+  const [draft, setDraft] = useCheckoutDraft({ contactName: client.contactName, phone: client.phone || user.phone, address: client.address, notes: "" });
+  const undoToasts = useRef<(string | number)[]>([]);
   const [placing, setPlacing] = useState(false);
-  const [missing, setMissing] = useState(false);
+  const [checked, setChecked] = useState(false);
   const lines = useMemo(() => resolveCart(cart, byId), [cart, byId]);
   const totals = cartTotals(lines);
+  const phoneError: Key | undefined = !draft.phone.trim() ? "required" : isPhone(draft.phone) ? undefined : "invalidPhone";
+  const addressError: Key | undefined = draft.address.trim() ? undefined : "required";
   const tooMany = lines.length - totals.unavailable > MAX_LINES;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!delivery.phone.trim() || !delivery.address.trim()) {
-      setMissing(true);
-      requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
-      return;
-    }
+    setChecked(true);
+    if (phoneError || addressError) return focusFirstError();
+    // Offline, Firestore would wait silently and the order would be lost if the page is closed.
+    if (!navigator.onLine) return void toast.error(t("networkError"));
     setPlacing(true);
+    undoToasts.current.forEach((id) => toast.dismiss(id));
     try {
-      const id = await placeOrder(user, client, lines, delivery, notes);
+      const id = await placeOrder(user, client, lines, { contactName: draft.contactName.trim(), phone: draft.phone.trim(), address: draft.address.trim() }, draft.notes);
+      sessionStorage.removeItem("checkout");
       router.replace(`/orders/${id}?placed=1`);
     } catch (error) {
       console.error(error);
@@ -48,23 +65,33 @@ function Cart({ user, client, cart }: { user: Person; client: ClientProfile; car
     }
   };
 
-  if (placing) return <div role="status"><Message icon={ShoppingCart} title={t("placing")} /></div>;
+  if (placing) return <div role="status"><Message icon={ShoppingCart} title={t("placing")} body={t("placingBody")} /></div>;
   if (!lines.length) return <Message icon={ShoppingCart} title={t("cartEmptyTitle")} body={t("cartEmptyBody")}><Link href="/" className={buttonClass()}>{t("browse")}</Link></Message>;
 
+  const remove = (line: CartLine, index: number) => {
+    const raw = cart.find((i) => itemId(i) === line.productId);
+    if (!raw) return;
+    updateCart((c) => c.filter((i) => itemId(i) !== line.productId));
+    const message = t("removedFromCart", { name: line.name });
+    announce(message);
+    document.getElementById("main")?.focus({ preventScroll: true });
+    // Puts back this line only, into whatever the cart holds by then.
+    undoToasts.current.push(toast(message, { action: { label: t("undo"), onClick: () => updateCart((c) => (c.some((i) => itemId(i) === line.productId) ? c : c.toSpliced(index, 0, raw))) } }));
+  };
+  const total = <Price value={totals.amount || null} className={totals.amount ? "text-2xl" : ""} />;
+  const submitButton = <Button type="submit" size="lg" disabled={!totals.units || tooMany || !online}>{t("placeOrder")}</Button>;
+
   return (
-    <form onSubmit={submit} noValidate className="grid items-start gap-5 lg:grid-cols-[1fr_22rem]">
+    <form onSubmit={submit} noValidate className="grid items-start gap-5 pb-20 lg:grid-cols-[1fr_22rem] lg:pb-0">
       <ul className="grid gap-3">
-        {lines.map((line) => (
+        {lines.map((line, index) => (
           <li key={line.productId} className="grid grid-cols-[4.5rem_1fr_auto] gap-x-3 gap-y-2 rounded-2xl border border-line bg-white p-3 shadow-card sm:grid-cols-[4.5rem_1fr_10rem_7rem_auto] sm:items-center">
             <ProductImage src={line.product?.image} className="size-18 rounded-lg" />
             <div className="min-w-0">
               <p className="leading-snug font-medium"><bdi>{line.name}</bdi></p>
               {line.available ? <Price value={line.unitPrice} className="text-sm font-normal text-muted" /> : <p className="text-sm text-danger">{t("productGone")}</p>}
             </div>
-            <IconButton label={`${t("remove")}: ${line.name}`} onClick={() => {
-              replaceCart(cart.filter((i) => itemId(i) !== line.productId));
-              toast(t("removedFromCart", { name: line.name }), { action: { label: t("undo"), onClick: () => replaceCart(cart) } });
-            }} className="justify-self-end sm:order-last"><Trash2 className="size-4.5" /></IconButton>
+            <IconButton label={`${t("remove")}: ${line.name}`} onClick={() => remove(line, index)} className="justify-self-end sm:order-last"><Trash2 className="size-4.5" /></IconButton>
             {line.product && (
               <>
                 <div className="col-span-2 grid max-w-40 gap-1 sm:col-span-1">
@@ -78,23 +105,28 @@ function Cart({ user, client, cart }: { user: Person; client: ClientProfile; car
         ))}
       </ul>
 
-      <div className="grid gap-5 lg:sticky lg:top-24">
-        <Card className="grid gap-4">
-          <h2 className="font-bold">{t("deliveryDetails")}</h2>
-          <TextField label={t("contactName")} optional autoComplete="name" value={delivery.contactName} onChange={(e) => setDelivery({ ...delivery, contactName: e.target.value })} />
-          <TextField label={t("phone")} type="tel" dir="ltr" autoComplete="tel" className="rtl:text-right" value={delivery.phone} error={missing && !delivery.phone.trim() ? t("required") : undefined} onChange={(e) => setDelivery({ ...delivery, phone: e.target.value })} />
-          <TextField label={t("address")} autoComplete="street-address" value={delivery.address} error={missing && !delivery.address.trim() ? t("required") : undefined} onChange={(e) => setDelivery({ ...delivery, address: e.target.value })} />
-          <TextArea label={t("orderNotes")} optional hint={t("orderNotesHint")} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </Card>
-        <Card className="grid gap-3">
+      <div className="grid gap-5">
+        <Card className="grid gap-3 lg:sticky lg:top-20 lg:z-10">
           <div className="flex items-baseline justify-between gap-3">
             <span>{t("total")} <span className="text-sm text-muted">({t("units", { n: totals.units })})</span></span>
-            <bdi className="tabular text-2xl font-bold">{money(totals.amount)}</bdi>
+            {total}
           </div>
           <p className="text-sm text-muted">{t("totalNote")} {totals.unpriced > 0 && t("unpricedNote", { n: totals.unpriced })}</p>
           {tooMany && <p role="alert" className="text-sm text-danger">{t("tooManyLines", { n: MAX_LINES })}</p>}
-          <Button type="submit" size="lg" disabled={!totals.units || tooMany}>{t("placeOrder")}</Button>
+          <div className="hidden lg:grid">{submitButton}</div>
         </Card>
+        <Card className="grid gap-4">
+          <h2 className="font-bold">{t("deliveryDetails")}</h2>
+          <TextField label={t("contactName")} optional maxLength={120} autoComplete="name" value={draft.contactName} onChange={(e) => setDraft({ contactName: e.target.value })} />
+          <TextField label={t("phone")} type="tel" dir="ltr" maxLength={40} autoComplete="tel" className="rtl:text-right" value={draft.phone} error={checked && phoneError ? t(phoneError) : undefined} onChange={(e) => setDraft({ phone: e.target.value })} />
+          <TextField label={t("address")} maxLength={300} autoComplete="street-address" value={draft.address} error={checked && addressError ? t(addressError) : undefined} onChange={(e) => setDraft({ address: e.target.value })} />
+          <TextArea label={t("orderNotes")} optional hint={t("orderNotesHint")} maxLength={2000} value={draft.notes} onChange={(e) => setDraft({ notes: e.target.value })} />
+        </Card>
+      </div>
+
+      {/* On phones the total and the main action stay in reach, however long the cart is. */}
+      <div className="bottom-nav fixed inset-x-0 z-20 flex items-center justify-between gap-4 border-t border-line bg-white px-4 py-2.5 md:bottom-0 lg:hidden">
+        {total}{submitButton}
       </div>
     </form>
   );

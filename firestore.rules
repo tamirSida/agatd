@@ -14,8 +14,10 @@ service cloud.firestore {
     }
     function isAdmin() { return role() == 'admin'; }
     function isWorker() { return role() == 'agent'; }
+    function isCustomer() { return role() == 'client'; }
     function isActive() { return role() != null; }
 
+    // In read rules, compare fields directly (resource.data.x == ...): that is the form Firestore can match to a list query's filters.
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function shortText(value, max) { return value is string && value.size() <= max; }
 
@@ -29,16 +31,20 @@ service cloud.firestore {
       allow create: if isAdmin() && validRole();
       // Nobody changes their own role or active flag, so an admin cannot lock themselves out.
       allow update: if (isAdmin() && validRole() && (!isSelf(uid) || !changed().hasAny(['role', 'active'])))
-        || (isSelf(uid) && isActive() && changed().hasOnly(['name', 'phone'])
+        || (isSelf(uid) && isActive() && changed().hasOnly(isCustomer() ? ['phone'] : ['name', 'phone']) // an admin names the businesses
             && shortText(request.resource.data.get('name', ''), 120) && shortText(request.resource.data.get('phone', ''), 40));
       allow delete: if isAdmin() && !isSelf(uid);
     }
 
     match /clients/{uid} {
-      allow read: if isAdmin() || (isSelf(uid) && isActive()) || (isWorker() && resource.data.get('agentId', null) == request.auth.uid);
-      allow create, delete: if isAdmin();
+      allow read: if isAdmin() || (isSelf(uid) && isActive()) || (isWorker() && resource.data.agentId == request.auth.uid);
+      // v1's catalog gives each worker a client record of their own.
+      allow create: if isAdmin() || (isSelf(uid) && isWorker() && request.resource.data.agentId == uid);
+      allow delete: if isAdmin();
       allow update: if isAdmin()
-        || (isSelf(uid) && isActive() && changed().hasOnly(['likes', 'cart', 'lastOrderId', 'lastOrderDate', 'phone', 'contactName', 'address']));
+        || (isSelf(uid) && isActive() && changed().hasOnly(['likes', 'cart', 'lastOrderId', 'lastOrderDate', 'phone', 'contactName', 'address'])
+            && shortText(request.resource.data.get('phone', ''), 40) && shortText(request.resource.data.get('contactName', ''), 120)
+            && shortText(request.resource.data.get('address', ''), 300));
     }
 
     match /agents/{uid} { // v1 only
@@ -48,8 +54,10 @@ service cloud.firestore {
 
     match /orders/{orderId} {
       function statuses() { return ['pending', 'processing', 'shipped', 'completed', 'cancelled']; }
+      function oldHistory() { return resource.data.get('history', []); }
+      function keepsHistory() { return oldHistory().size() == 0 || request.resource.data.get('history', [])[0:oldHistory().size()] == oldHistory(); }
       function isMine() { return resource.data.clientId == request.auth.uid; }
-      function isMyCustomers() { return isWorker() && resource.data.get('agentId', null) == request.auth.uid; }
+      function isMyCustomers() { return isWorker() && resource.data.agentId == request.auth.uid; }
 
       allow read: if isAdmin() || (isActive() && isMine()) || isMyCustomers();
 
@@ -58,9 +66,10 @@ service cloud.firestore {
              'createdAt', 'updatedAt', 'delivery', 'history'])
         && request.resource.data.clientId == request.auth.uid
         && request.resource.data.clientEmail == request.auth.token.email
+        && request.resource.data.get('clientName', null) in [null, request.auth.token.email, get(clientPath(request.auth.uid)).data.get('name', null)]
         && request.resource.data.agentId == get(clientPath(request.auth.uid)).data.get('agentId', null)
         && request.resource.data.status == 'pending'
-        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 300
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 1000
         && shortText(request.resource.data.get('notes', ''), 2000)
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
 
@@ -69,7 +78,8 @@ service cloud.firestore {
         || (isMyCustomers() && changed().hasOnly(['status', 'updatedAt', 'history', 'staffNote', 'documents']))
         // A customer may only cancel, and only before work starts.
         || (isActive() && isMine() && changed().hasOnly(['status', 'updatedAt', 'history'])
-            && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'));
+            && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
+            && keepsHistory()));
 
       allow delete: if isAdmin();
     }
@@ -80,10 +90,12 @@ service cloud.firestore {
     }
 
     match /notifications/{id} { // v1 only
-      allow read: if isAdmin() || (isActive() && (resource.data.get('recipientId', null) == request.auth.uid
-        || (isWorker() && resource.data.get('agentId', null) == request.auth.uid)));
-      allow create: if isAdmin() || (isActive() && request.resource.data.clientId == request.auth.uid && request.resource.data.read == false);
-      allow update: if isAdmin() || (isActive() && resource.data.get('recipientId', null) == request.auth.uid && changed().hasOnly(['read']));
+      allow read: if isAdmin() || (isActive() && (resource.data.recipientId == request.auth.uid
+        || (isWorker() && resource.data.agentId == request.auth.uid)));
+      allow create: if isAdmin() || (isActive() && request.resource.data.clientId == request.auth.uid && request.resource.data.read == false
+        && shortText(request.resource.data.get('message', ''), 500)
+        && request.resource.data.get('recipientId', null) in [null, get(clientPath(request.auth.uid)).data.get('agentId', null)]);
+      allow update: if isAdmin() || (isActive() && resource.data.recipientId == request.auth.uid && changed().hasOnly(['read']));
       allow delete: if isAdmin();
     }
   }

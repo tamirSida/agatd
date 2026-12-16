@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cartTotals, nextStatuses, normalizeItem, orderCsv, orderNumber, parsePrice, priceDrift, setCartQuantity, toOrder, toCartItem, resolveCart, formatQuantity } from "./orders";
+import { cartTotals, nextStatuses, normalizeItem, lineIssues, orderCsv, orderNumber, parsePrice, setCartQuantity, toOrder, toCartItem, resolveCart, upgradeCart, formatQuantity } from "./orders";
 import type { Product } from "./types";
 
 const product = (over: Partial<Product> = {}): Product => ({
   id: "111", sku: "1", barcode: "111", type: "wine", name: "יין", brand: "GCF", category: "יין", country: "צרפת", description: "",
-  price: 93, packSize: 6, isNew: false, kosher: "yes", size: null, specs: [], chains: [], image: "/products/111.webp", ...over,
+  price: 93, packSize: 6, variableWeight: false, isNew: false, kosher: "yes", size: null, specs: [], chains: [], image: "/products/111.webp", ...over,
 });
 
 describe("parsePrice", () => {
@@ -30,6 +30,23 @@ describe("cart", () => {
     expect(lines.map((l) => [l.name, l.unitPrice, l.available])).toEqual([["יין", 93, true], ["נעלם", null, false]]);
     expect(cartTotals(lines)).toEqual({ units: 2, amount: 186, unpriced: 0, unavailable: 1 });
   });
+  it("matches v1 lines by name when two products share a barcode, and by SKU when an id changed", () => {
+    const young = product({ id: "111", sku: "1", name: "מכפלה", price: 217 });
+    const old = product({ id: "77", sku: "77", name: "מכפלה 2013", price: 310 });
+    const catalog = new Map([[young.id, young], [old.id, old]]);
+    const name = (raw: object) => resolveCart([{ barcode: "111", quantity: 1, ...raw }], catalog)[0]!.unitPrice;
+    expect(name({ name: "מכפלה 2013" })).toBe(310);
+    expect(name({ name: "מכפלה" })).toBe(217);
+    expect(resolveCart([{ barcode: "111", name: "אחר", quantity: 1 }], catalog)[0]!.available).toBe(false);
+    expect(name({ productId: "111", sku: "77", name: "x" })).toBe(310);
+  });
+  it("upgrades v1 lines once, so later edits find the right line", () => {
+    const catalog = new Map([["77", product({ id: "77", sku: "77", name: "מכפלה 2013" })], ["111", product({ name: "מכפלה" })]]);
+    const upgraded = upgradeCart([{ barcode: "111", name: "מכפלה 2013", quantity: 4 }], catalog);
+    expect(upgraded[0]).toMatchObject({ productId: "77", sku: "77", quantity: 4 });
+    expect(upgradeCart(upgraded, catalog)).toBe(upgraded);
+    expect(setCartQuantity(upgraded, catalog.get("111")!, 1)).toHaveLength(2);
+  });
   it("describes whole cases", () => {
     expect(formatQuantity(12, 6)).toEqual({ cases: 2, rest: 0 });
     expect(formatQuantity(13, 6)).toEqual({ cases: 2, rest: 1 });
@@ -54,14 +71,29 @@ describe("orders", () => {
     expect(nextStatuses("pending", "client")).toEqual(["cancelled"]);
     expect(nextStatuses("processing", "client")).toEqual([]);
   });
-  it("flags lines that differ from today's price list", () => {
-    const o = toOrder("x", legacy);
-    expect(priceDrift(o.items, new Map([["1", product({ price: 140 })], ["2", product({ price: null })]]))).toEqual(new Map([["1", 140]]));
+  it("survives malformed entries, so one bad order cannot blank the queue", () => {
+    expect(toOrder("x", { items: [null, "a", { barcode: "1", quantity: -100, unitPrice: 5 }], history: [null], documents: [3], delivery: 7 }))
+      .toMatchObject({ units: 0, total: 0, history: [], documents: [] });
+  });
+  it("flags lines that don't match today's catalog, whatever the customer's browser sent", () => {
+    const catalog = new Map([["1", product({ id: "1", barcode: "1", name: "x", price: 140 })], ["9", product({ id: "9", barcode: "9", name: "זול", price: 9 })]]);
+    const line = (over: object) => normalizeItem({ productId: "1", barcode: "1", name: "x", quantity: 1, unitPrice: 140, ...over });
+    expect(lineIssues([line({})], catalog).size).toBe(0);
+    expect(lineIssues([line({ unitPrice: 1 })], catalog).get(0)).toEqual({ price: 140 });
+    expect(lineIssues([line({ productId: "nope", unitPrice: 1 })], catalog).get(0)).toEqual({ price: 140 });
+    expect(lineIssues([line({ productId: "nope", barcode: "5", unitPrice: 1 })], catalog).get(0)).toBe("mismatch");
+    // A cheap product's id and price under another product's name and barcode.
+    expect(lineIssues([line({ productId: "9", unitPrice: 9 })], catalog).get(0)).toEqual({ price: 140 });
+    expect(lineIssues([line({ productId: "9", sku: "9", unitPrice: 9 })], new Map([["9", product({ id: "9", sku: "9", barcode: "9", name: "זול", price: 9 })]])).get(0)).toBe("mismatch");
+    expect(lineIssues([line({ quantity: -100 })], catalog).get(0)).toBe("mismatch");
   });
   it("exports CSV that Excel opens in Hebrew and that cannot run formulas", () => {
-    const csv = orderCsv(toOrder("x", { ...legacy, items: [{ barcode: "1", name: '=HYPERLINK("x")', quantity: 2, unitPrice: 5 }] }), ["a", "b", "c", "d", "e", "f"]);
+    const csv = orderCsv(toOrder("x", { ...legacy, items: [{ barcode: "1", name: '=HYPERLINK("x")', quantity: 2, unitPrice: 5 }] }), ["a", "b", "c", "d", "e", "f"], [["customer", "דנה"]]);
     expect(csv.startsWith("﻿")).toBe(true);
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
     expect(csv).toContain("10.00");
+    expect(csv).toContain("customer,דנה");
+    expect(csv).toContain('"=""1"""'); // barcodes as text, or Excel shows 5.02E+12
+    expect(orderCsv(toOrder("x", { items: [{ name: "wine\r=1+1", quantity: 1 }] }), ["a", "b", "c", "d", "e", "f"], [])).toContain('"wine\r=1+1"');
   });
 });

@@ -12,7 +12,9 @@ test("visitor: searches, opens a product, goes back, and is sent to sign in to o
   await expect(page).toHaveURL(/q=/);
   await noSidewaysScroll(page);
   await page.getByRole("button", { name: /^הוספה לעגלה/ }).first().click();
-  await expect(page).toHaveURL(/login/);
+  await expect(page.getByText("צריך להתחבר כדי להזמין")).toBeVisible();
+  await signIn(page, "shop@test.co");
+  await expect(page.getByRole("searchbox")).toHaveValue("טומינטול 10");
 });
 
 test("sign-in: wrong password, deactivated account, and a page that needs sign-in", async ({ page }) => {
@@ -64,7 +66,7 @@ test("customer: cart undo, delivery details required, favorites, reorder and can
   await expect(page.getByRole("button", { name: /^הסרה מהמועדפים/ })).toBeVisible();
   await page.goto("/cart");
   await page.getByRole("button", { name: /^הסרה: ויסקי/ }).click();
-  await page.getByRole("button", { name: "החזרה" }).click();
+  await page.getByRole("button", { name: "שחזור" }).click();
   await page.getByLabel("טלפון").fill("");
   await page.getByRole("button", { name: "שליחת ההזמנה" }).click();
   await expect(page.getByText("שדה חובה")).toBeVisible();
@@ -87,7 +89,7 @@ test("admin: onboards every role, edits, deactivates, and sees all orders", asyn
   await expect(page.getByText("לקוח אחר")).toBeVisible();
   await page.goto("/people");
   for (const [role, name] of [["לקוח", "מעדניית הנמל"], ["עובד", "אבי עובד"], ["מנהל", "רות מנהלת"]] as const) {
-    await page.getByRole("button", { name: "הוספת אדם" }).click();
+    await page.getByRole("button", { name: "הוספת משתמש" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: role, exact: true }).click();
     await dialog.getByLabel(role === "לקוח" ? "שם העסק" : "שם מלא").fill(name);
@@ -124,4 +126,64 @@ test("English mirrors the layout and keeps Hebrew product names readable", async
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page.getByText(/\d+ products/)).toBeVisible();
   await noSidewaysScroll(page);
+});
+
+test("a typed quantity counts even when the very next tap places the order", async ({ page }) => {
+  await start(page, "shop@test.co", "/?q=5021349701019");
+  await page.getByRole("button", { name: /^הוספה לעגלה/ }).click();
+  await page.goto("/cart");
+  await page.getByRole("textbox", { name: "כמות" }).fill("24");
+  await page.getByRole("button", { name: "שליחת ההזמנה" }).filter({ visible: true }).click();
+  await expect(page.getByText("24 יחידות", { exact: true })).toBeVisible();
+});
+
+test("undo restores one line only, and delivery edits survive a trip to the catalog", async ({ page }) => {
+  await start(page, "shop@test.co", "/?q=טומינטול");
+  await page.getByRole("button", { name: /^הוספה לעגלה/ }).first().click();
+  await page.getByRole("button", { name: /^הוספה לעגלה/ }).first().click();
+  await page.goto("/cart");
+  await page.getByLabel("כתובת אספקה").fill("הדקל 9, חיפה");
+  await page.getByRole("button", { name: /^הסרה: / }).first().click();
+  await page.getByRole("button", { name: /^הוספת יחידה/ }).click();
+  await page.getByRole("button", { name: "שחזור" }).click();
+  await expect(page.getByRole("textbox", { name: "כמות" })).toHaveCount(2);
+  expect((await page.getByRole("textbox", { name: "כמות" }).evaluateAll((all) => all.map((e) => (e as HTMLInputElement).value))).sort()).toEqual(["1", "2"]);
+  await page.getByRole("link", { name: "קטלוג" }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: /עגלה/ }).filter({ visible: true }).click();
+  await expect(page.getByLabel("כתובת אספקה")).toHaveValue("הדקל 9, חיפה");
+});
+
+test("undo works inside the product sheet, and closing it returns focus", async ({ page }) => {
+  await start(page, "shop@test.co", "/?q=5021349701019");
+  const card = page.getByRole("button", { name: /^ויסקי טומינטול 10 שנה/ });
+  await card.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^הוספה לעגלה/ }).click();
+  await dialog.getByRole("button", { name: "הסרה" }).click();
+  await page.getByText("שחזור").click();
+  await expect(dialog.getByRole("textbox", { name: "כמות" })).toHaveValue("1");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeFocused();
+});
+
+test("the queue pages past 200 orders and never claims a hidden order doesn't exist", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("fake-firestore")!);
+    for (let i = 0; i < 230; i++) data.orders[`bulk${String(i).padStart(3, "0")}`] = { ...data.orders.other2order, clientName: `לקוח ${i}`, createdAt: { $ms: Date.now() - (i + 2) * 3600_000 } };
+    data.orders.broken = { status: "pending", clientName: "הזמנה פגומה", items: [null], history: [null], createdAt: { $ms: Date.now() } };
+    localStorage.setItem("fake-firestore", JSON.stringify(data));
+  });
+  await page.goto("/login");
+  await signIn(page, "admin@test.co");
+  await expect(page.getByRole("button", { name: /פתוחות 200\+/ })).toBeVisible();
+  await expect(page.getByText("הזמנה פגומה")).toBeVisible();
+  await page.getByRole("searchbox").fill("לקוח 229");
+  await expect(page.getByText("200 ההזמנות האחרונות")).toBeVisible();
+  await page.getByRole("button", { name: "הצגת עוד" }).click();
+  await page.getByRole("link", { name: "לקוח 229" }).click();
+  await page.waitForURL(/bulk229/);
+  await page.goBack();
+  await expect(page.getByRole("searchbox")).toHaveValue("לקוח 229");
 });

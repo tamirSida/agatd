@@ -8,7 +8,7 @@ import type { Key } from "@/lib/i18n";
 import { useFormat, useT } from "@/lib/lang";
 import { changeStatus, OrderChangedError } from "@/lib/order-actions";
 import { nextStatuses, orderNumber } from "@/lib/orders";
-import type { Order, OrderStatus, Person } from "@/lib/types";
+import { OPEN, type Order, type OrderStatus, type Person } from "@/lib/types";
 import { Price } from "./product";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/sheet";
@@ -56,20 +56,40 @@ export function Progress({ order }: { order: Order }) {
   );
 }
 
+/** Every change with its time and author. */
+export function ChangeLog({ order }: { order: Order }) {
+  const t = useT();
+  const { dateTime } = useFormat();
+  if (!order.history.length) return null;
+  return (
+    <ul className="grid gap-1 text-sm text-muted">
+      {order.history.map((h, i) => <li key={i}><span className="font-medium text-ink">{t(`status_${h.status}`)}</span> · <bdi>{dateTime(h.at)}</bdi> · <bdi>{h.by}</bdi></li>)}
+    </ul>
+  );
+}
+
 const actionKey = (from: OrderStatus, to: OrderStatus): Key =>
-  to === "processing" && from !== "pending" ? "action_reopen" : (`action_${to}` as Key);
+  to === "processing" && from === "shipped" ? "action_back" : to === "processing" && from !== "pending" ? "action_reopen" : (`action_${to}` as Key);
+
+/** After a move, the next button or row lands under the pointer. A short pause stops a double click from moving twice. */
+const PAUSE = 800;
+let quietUntil = 0;
 
 /** Buttons for every move this person may make. `only` limits it to the main next step, for lists. */
 export function StatusActions({ order, user, only, size }: { order: Order; user: Person; only?: "next"; size?: "sm" }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  // The order as it was when the question was asked, so a change in the meantime is noticed.
+  const [cancelling, setCancelling] = useState<Order | null>(null);
   const options = nextStatuses(order.status, user.role).slice(0, only ? 1 : undefined);
-  const run = async (status: OrderStatus) => {
+  const run = async (from: Order, status: OrderStatus) => {
+    if (busy || Date.now() < quietUntil) return;
     setBusy(true);
     try {
-      await changeStatus(order, status, user);
+      await changeStatus(from, status, user);
+      quietUntil = Date.now() + PAUSE;
       toast.success(t("statusUpdated", { status: t(`status_${status}`) }));
+      await new Promise((resolve) => setTimeout(resolve, PAUSE));
     } catch (error) {
       toast.error(t(error instanceof OrderChangedError ? "orderChanged" : "actionFailed"));
     }
@@ -78,12 +98,13 @@ export function StatusActions({ order, user, only, size }: { order: Order; user:
   return (
     <>
       {options.map((status, i) => (
-        <Button key={status} size={size} busy={busy && i === 0} disabled={busy} variant={status === "cancelled" ? "dangerGhost" : i === 0 && !["completed", "cancelled"].includes(order.status) ? "primary" : "secondary"}
-          onClick={() => (status === "cancelled" ? setConfirming(true) : run(status))}>
+        // Keyed by position, so keyboard focus stays on the button when its action changes.
+        <Button key={i} size={size} busy={busy} variant={status === "cancelled" ? "dangerGhost" : i === 0 && !["completed", "cancelled"].includes(order.status) ? "primary" : "secondary"}
+          onClick={() => (status === "cancelled" ? setCancelling(order) : run(order, status))}>
           {t(actionKey(order.status, status))}
         </Button>
       ))}
-      <Confirm open={confirming} onClose={() => setConfirming(false)} onConfirm={() => run("cancelled")} title={t("cancelOrderTitle")} body={t("cancelOrderBody")} confirm={t("action_cancelled")} cancel={t("keepOrder")} />
+      <Confirm open={!!cancelling} onClose={() => setCancelling(null)} onConfirm={() => cancelling && run(cancelling, "cancelled")} title={t("cancelOrderTitle")} body={t("cancelOrderBody")} confirm={t("action_cancelled")} cancel={t("keepOrder")} />
     </>
   );
 }
@@ -99,16 +120,16 @@ export function OrderRow({ order, user }: { order: Order; user: Person }) {
     <li className="relative grid gap-x-4 gap-y-3 rounded-2xl border border-line bg-white p-4 shadow-card transition-shadow hover:shadow-lift sm:grid-cols-[1fr_auto_8rem_auto] sm:items-center">
       <div className="min-w-0">
         {/* The link covers the whole row; the action button sits above it. */}
-        <Link href={`/orders/${order.id}`} className="block truncate text-base font-bold after:absolute after:inset-0 after:rounded-2xl">
-          <bdi>{staff ? order.customer : t("orderNo", { n: orderNumber(order.id) })}</bdi>
+        <Link href={`/orders/${order.id}`} className="block text-base font-bold after:absolute after:inset-0 after:rounded-2xl">
+          <bdi className="block w-fit max-w-full truncate">{staff ? order.customer : t("orderNo", { n: orderNumber(order.id) })}</bdi>
         </Link>
-        <p className="text-sm text-muted">{staff && <><bdi className="tabular">{orderNumber(order.id)}</bdi> · </>}<bdi>{dateTime(order.createdAt)}</bdi> · {t("lines", { n: order.items.length })}</p>
+        <p className="text-sm text-muted">{staff && <><bdi className="tabular">{orderNumber(order.id)}</bdi> · </>}<bdi>{dateTime(order.createdAt)}</bdi> · {t("lines", { n: order.items.length })}{user.role === "admin" && !order.agentId && <> · <span className="font-medium text-amber-900">{t("unassigned")}</span></>}</p>
       </div>
       <div className="flex items-center justify-between gap-3 sm:contents">
         <StatusBadge status={order.status} />
         <OrderTotal order={order} className="text-lg sm:text-end" />
       </div>
-      {staff && (order.status === "pending" || order.status === "processing" || order.status === "shipped") && (
+      {staff && OPEN.includes(order.status) && (
         <div className="relative grid sm:w-44"><StatusActions order={order} user={user} only="next" size="sm" /></div>
       )}
     </li>

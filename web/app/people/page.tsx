@@ -1,28 +1,30 @@
 "use client";
-import { Copy, MessageCircle, Search, SearchX, UserPlus, Users } from "lucide-react";
+import clsx from "clsx";
+import { Copy, MessageCircle, SearchX, UserPlus, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Guard } from "@/components/guard";
 import { Button, buttonClass } from "@/components/ui/button";
-import { SelectField, TextField } from "@/components/ui/field";
+import { SearchField, SelectField, TextField } from "@/components/ui/field";
 import { Confirm, Sheet } from "@/components/ui/sheet";
 import { ErrorMessage, Message, PageHeader, Pills, SkeletonList } from "@/components/ui/states";
 import { normalizeText } from "@/lib/catalog";
+import { focusFirstError } from "@/lib/dom";
 import { useLang, useT } from "@/lib/lang";
-import { inviteText, validatePerson, whatsappUrl, type PersonErrors } from "@/lib/people";
+import { digits, inviteText, validatePerson, whatsappUrl, type PersonErrors } from "@/lib/people";
 import { createPerson, EmailExistsError, sendPasswordLink, setActive, updatePerson, type PersonInput } from "@/lib/people-actions";
 import type { ClientProfile, Person, Role } from "@/lib/types";
 import { useClients, usePeople } from "@/lib/use-live";
 
 const ROLES: Role[] = ["client", "agent", "admin"];
 
-function PersonForm({ person, client, role, workers, isSelf, onClose, onCreated }: {
-  person: Person | null; client?: ClientProfile; role: Role; workers: Person[]; isSelf: boolean; onClose(): void; onCreated(input: PersonInput, password: string): void;
+function PersonForm({ person, client, role, workers, customers, isKnown, isSelf, onClose, onCreated }: {
+  person: Person | null; client?: ClientProfile; role: Role; workers: Person[]; customers: number; isKnown(email: string): boolean; isSelf: boolean; onClose(): void; onCreated(input: PersonInput, password: string): void;
 }) {
   const t = useT();
   const lang = useLang();
   const [form, setForm] = useState<PersonInput>({
-    name: person?.name ?? "", email: person?.email ?? "", phone: person?.phone || client?.phone || "", role: person?.role ?? role,
+    name: person?.name ?? "", email: person?.email ?? "", phone: client?.phone || person?.phone || "", role: person?.role ?? role,
     agentId: client?.agentId ?? null, contactName: client?.contactName ?? "", address: client?.address ?? "", taxId: client?.taxId ?? "",
   });
   const [errors, setErrors] = useState<PersonErrors>({});
@@ -35,7 +37,7 @@ function PersonForm({ person, client, role, workers, isSelf, onClose, onCreated 
     event.preventDefault();
     const found = validatePerson(form);
     setErrors(found);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length) return focusFirstError();
     const input = { ...form, name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim() };
     setBusy(true);
     try {
@@ -45,7 +47,10 @@ function PersonForm({ person, client, role, workers, isSelf, onClose, onCreated 
         onClose();
       } else onCreated(input, await createPerson(input));
     } catch (e) {
-      if (e instanceof EmailExistsError) setErrors({ email: "emailExists" });
+      if (e instanceof EmailExistsError) {
+        setErrors({ email: isKnown(input.email) ? "emailExists" : "emailOrphan" });
+        focusFirstError();
+      }
       else toast.error(t("actionFailed"));
     }
     setBusy(false);
@@ -54,7 +59,7 @@ function PersonForm({ person, client, role, workers, isSelf, onClose, onCreated 
   const isClient = form.role === "client";
 
   return (
-    <Sheet open onClose={onClose} title={person ? person.name : t("addPerson")}
+    <Sheet open sticky={!person} onClose={onClose} title={person ? person.name : t("addPerson")}
       footer={<Button type="submit" form="person" size="lg" busy={busy} className="flex-1">{t(person ? "save" : "create")}</Button>}>
       <form id="person" onSubmit={submit} noValidate className="grid gap-4">
         {!person && (
@@ -69,7 +74,7 @@ function PersonForm({ person, client, role, workers, isSelf, onClose, onCreated 
         {isClient && (
           <>
             <SelectField label={t("worker")} value={workers.some((w) => w.id === form.agentId) ? form.agentId! : ""} onChange={(e) => setForm({ ...form, agentId: e.target.value || null })}
-              options={[{ value: "", label: t("unassigned") }, ...workers.map((w) => ({ value: w.id, label: w.name }))]} />
+              options={[{ value: "", label: t("unassigned") }, ...workers.filter((w) => w.active || w.id === client?.agentId).map((w) => ({ value: w.id, label: w.active ? w.name : t("inactiveName", { name: w.name }) }))]} />
             <TextField label={t("contactName")} optional autoComplete="off" {...field("contactName")} />
             <TextField label={t("address")} optional autoComplete="off" {...field("address")} />
             <TextField label={t("taxId")} optional inputMode="numeric" dir="ltr" className="rtl:text-right" autoComplete="off" {...field("taxId")} />
@@ -82,7 +87,7 @@ function PersonForm({ person, client, role, workers, isSelf, onClose, onCreated 
           {isSelf ? <p className="text-center text-sm text-muted">{t("thisIsYou")}</p>
             : person.active ? <Button variant="dangerGhost" onClick={() => setConfirming(true)}>{t("deactivate")}</Button>
             : <Button variant="secondary" onClick={() => toggleActive(true)}>{t("activate")}</Button>}
-          <Confirm open={confirming} onClose={() => setConfirming(false)} onConfirm={() => toggleActive(false)} title={t("deactivateTitle", { name: person.name })} body={t("deactivateBody")} confirm={t("deactivate")} cancel={t("cancel")} />
+          <Confirm open={confirming} onClose={() => setConfirming(false)} onConfirm={() => toggleActive(false)} title={t("deactivateTitle", { name: person.name })} body={[t("deactivateBody"), customers > 0 && t("deactivateAssigned", { n: customers })].filter(Boolean).join(" ")} confirm={t("deactivate")} cancel={t("cancel")} />
         </div>
       )}
     </Sheet>
@@ -94,7 +99,7 @@ function Invite({ person, password, onClose }: { person: PersonInput; password: 
   const lang = useLang();
   const message = inviteText(lang, { name: person.contactName || person.name, email: person.email, password, url: window.location.origin });
   return (
-    <Sheet open onClose={onClose} title={t("createdTitle")} footer={<Button variant="secondary" className="flex-1" onClick={onClose}>{t("done")}</Button>}>
+    <Sheet open sticky onClose={onClose} title={t("createdTitle")} footer={<Button variant="secondary" className="flex-1" onClick={onClose}>{t("done")}</Button>}>
       <div className="grid gap-4">
         <p className="text-muted">{t("createdBody")}</p>
         <p className="rounded-xl bg-page p-4 break-words whitespace-pre-line select-all" dir="auto">{message}</p>
@@ -115,10 +120,15 @@ function People({ user }: { user: Person }) {
   const [invite, setInvite] = useState<{ person: PersonInput; password: string } | null>(null);
 
   const clientById = new Map(clients.data.map((c) => [c.id, c]));
-  const nameById = new Map(people.data.map((p) => [p.id, p.name]));
+  const personById = new Map(people.data.map((p) => [p.id, p]));
   const words = normalizeText(search);
+  const matches = (p: Person) => {
+    const client = clientById.get(p.id);
+    const phones = [p.phone, client?.phone ?? ""].map(digits);
+    return !words || normalizeText(`${p.name} ${p.email} ${client?.contactName ?? ""}`).includes(words) || (digits(search).length > 2 && phones.some((phone) => phone.includes(digits(search))));
+  };
   const shown = people.data
-    .filter((p) => p.role === role && (!words || normalizeText(`${p.name} ${p.email} ${p.phone}`).includes(words)))
+    .filter((p) => p.role === role && matches(p))
     .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "he"));
   const failed = people.status === "error" ? people : clients.status === "error" ? clients : null;
 
@@ -127,27 +137,24 @@ function People({ user }: { user: Person }) {
       <PageHeader title={t("people")}><Button onClick={() => setEditing("new")}><UserPlus className="size-4" aria-hidden />{t("addPerson")}</Button></PageHeader>
       <div className="mb-4 grid gap-3 lg:grid-cols-[1fr_20rem]">
         <Pills label={t("role")} value={role} onChange={setRole} options={ROLES.map((r) => ({ value: r, label: t(`tab_${r}`), count: people.data.filter((p) => p.role === r).length }))} />
-        <div role="search" className="relative">
-          <Search className="pointer-events-none absolute inset-y-0 start-3.5 my-auto size-5 text-muted" aria-hidden />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t("searchPeople")} placeholder={t("searchPeople")} className="h-11 w-full rounded-xl border border-line bg-white ps-11 pe-3 text-base hover:border-brand/50 focus:border-brand" />
-        </div>
+        <SearchField label={t("searchPeople")} value={search} onChange={setSearch} />
       </div>
       {failed ? <ErrorMessage onRetry={failed.retry} />
         : people.status === "loading" || clients.status === "loading" ? <SkeletonList className="h-18" />
         : shown.length ? (
           <ul className="overflow-hidden rounded-2xl border border-line bg-white shadow-card">
             {shown.map((p) => {
-              const agentId = clientById.get(p.id)?.agentId;
+              const worker = personById.get(clientById.get(p.id)?.agentId ?? "");
               return (
                 <li key={p.id} className="border-b border-line last:border-0">
                   <button type="button" onClick={() => setEditing(p)} className="flex w-full items-center gap-3 p-4 text-start -outline-offset-3 transition-colors hover:bg-brand-soft/60">
                     <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft font-bold text-brand-deep">{p.name.slice(0, 1).toUpperCase()}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium"><bdi>{p.name}</bdi></span>
-                      <span className="block truncate text-sm text-muted"><bdi>{p.email}</bdi></span>
+                      <span className="block font-medium"><bdi className="block w-fit max-w-full truncate">{p.name}</bdi></span>
+                      <span className="block text-sm text-muted"><bdi className="block w-fit max-w-full truncate">{p.email}</bdi></span>
                     </span>
-                    <span className="grid shrink-0 justify-items-end gap-1 text-sm">
-                      {p.role === "client" && <span className={agentId ? "text-muted" : "font-medium text-amber-900"}>{(agentId && nameById.get(agentId)) || t("unassigned")}</span>}
+                    <span className="grid max-w-[40%] min-w-0 justify-items-end gap-1 text-sm">
+                      {p.role === "client" && <bdi className={clsx("block max-w-full truncate", worker?.active ? "text-muted" : "font-medium text-amber-900")}>{!worker ? t("unassigned") : worker.active ? worker.name : t("inactiveName", { name: worker.name })}</bdi>}
                       {!p.active && <span className="rounded-full bg-slate-200 px-2 text-slate-700">{t("inactive")}</span>}
                     </span>
                   </button>
@@ -160,7 +167,8 @@ function People({ user }: { user: Person }) {
 
       {editing && (
         <PersonForm key={editing === "new" ? "new" : editing.id} person={editing === "new" ? null : editing} client={editing === "new" ? undefined : clientById.get(editing.id)} role={role}
-          workers={people.data.filter((p) => p.role !== "client" && p.active)} isSelf={editing !== "new" && editing.id === user.id} onClose={() => setEditing(null)}
+          workers={people.data.filter((p) => p.role !== "client")} isKnown={(email) => people.data.some((p) => p.email.toLowerCase() === email)}
+          customers={editing === "new" ? 0 : clients.data.filter((c) => c.agentId === editing.id && c.id !== editing.id).length} isSelf={editing !== "new" && editing.id === user.id} onClose={() => setEditing(null)}
           onCreated={(person, password) => { setEditing(null); setRole(person.role); setInvite({ person, password }); }} />
       )}
       {invite && <Invite {...invite} onClose={() => setInvite(null)} />}

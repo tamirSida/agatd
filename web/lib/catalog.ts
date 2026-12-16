@@ -9,7 +9,10 @@ const isTrue = (s: string | undefined) => s?.toUpperCase() === "TRUE";
 
 const CATEGORY_ALIASES: Record<string, string> = { "ג'ין פרמיום": "ג'ין פרימיום" };
 const COUNTRY_ALIASES: Record<string, string> = { גואטמלה: "גואטמאלה", דובאי: "איחוד האמירויות", קליפורניה: 'ארה"ב' };
-const LIQUID_FOODS = new Set(["מיץ", "סירופ"]);
+const LIQUID_FOODS = new Set(["מיץ", "סירופ", "משקה"]);
+
+const chainName = (header: string) => header.replace(/\s+\)/g, ")").replace("(בנוני)", "(בינוני)");
+const isVariableWeight = (name: string, row: Row) => /משתנה|מזדמן/.test(`${name} ${row["משקל"] ?? ""}`) || Number(row["גורם אירוז"]) % 1 > 0;
 
 const SPEC_COLUMNS: [SpecKey, string[]][] = [
   ["kind", ["סוג"]],
@@ -33,7 +36,21 @@ function parseKosher(row: Row): Product["kosher"] {
   return value.startsWith("כשר") ? "yes" : null;
 }
 
-function parseSize(row: Row, category: string): Size | null {
+/** "200 גרם", "1 ק״ג" or "180 מ״ל" inside a product's name. */
+function sizeInName(name: string): Size | null {
+  const match = name.match(/(\d+(?:\.\d+)?)\s*(גרם|ק["״]?ג|מ["״]?ל|ליטר)(?![א-ת])/);
+  if (!match) return null;
+  const value = Number(match[1]);
+  const unit = match[2]!;
+  if (unit === "גרם") return { value, unit: "g" };
+  if (unit.startsWith("ק")) return { value, unit: "kg" };
+  return { value: unit.startsWith("מ") ? value / 1000 : value, unit: "l" };
+}
+
+function parseSize(type: ProductType, name: string, row: Row, category: string): Size | null {
+  // For food the weight column often holds the carton's weight, so the name wins.
+  const named = type === "food" ? sizeInName(name) : null;
+  if (named) return named;
   const volume = pick(row, "נפח", "נפח (ליטר)");
   const weight = row["משקל"] ?? "";
   const raw = volume || weight;
@@ -58,6 +75,7 @@ function parseRow(type: ProductType, row: Row): Product | null {
   if (category.length > 30) category = ""; // a description typed into the wrong column
   category = CATEGORY_ALIASES[category] ?? category;
   const country = row["מדינה"] ?? "";
+  const variableWeight = type === "food" && isVariableWeight(name, row);
 
   return {
     id, sku, barcode, type, name, category,
@@ -65,14 +83,15 @@ function parseRow(type: ProductType, row: Row): Product | null {
     country: COUNTRY_ALIASES[country] ?? country,
     description: pick(row, "תאור", "הערות מקצועיות", "הערה:"),
     price: parsePrice(row["מחירון"]),
-    packSize: Math.max(1, Math.floor(Number(row["גורם אירוז"])) || 1),
+    packSize: variableWeight ? 1 : Math.max(1, Math.floor(Number(row["גורם אירוז"])) || 1),
+    variableWeight,
     isNew: isTrue(row["IsNew"]),
     kosher: parseKosher(row),
-    size: parseSize(row, category),
+    size: variableWeight ? null : parseSize(type, name, row, category),
     specs: SPEC_COLUMNS.filter(([key]) => !(key === "kind" && type === "whiskey"))
       .map(([key, columns]) => ({ key, value: pick(row, ...columns) }))
       .filter((s) => s.value && s.value !== "-"),
-    chains: Object.keys(row).filter((c) => c !== "IsNew" && isTrue(row[c])),
+    chains: Object.keys(row).filter((c) => c !== "IsNew" && isTrue(row[c])).map(chainName),
     image: null,
   };
 }
@@ -82,13 +101,21 @@ export function parseSheet(type: ProductType, csv: string): Product[] {
   return data.flatMap((row) => parseRow(type, row) ?? []);
 }
 
-/** Joins the sheets with unique ids. A few barcodes repeat across different products; later ones use their SKU. */
+/**
+ * Joins the sheets with unique ids. A few barcodes are shared by different products: the lowest SKU keeps the barcode as its id
+ * and the others use their SKU, so ids don't depend on how a sheet happens to be sorted.
+ */
 export function mergeProducts(sheets: Product[][]): Product[] {
+  const products = sheets.flat();
+  const owner = new Map<string, string>();
+  for (const { id, sku } of products) {
+    const current = owner.get(id);
+    if (current === undefined || sku < current) owner.set(id, sku);
+  }
   const byId = new Map<string, Product>();
-  for (const product of sheets.flat()) {
-    const taken = byId.get(product.id);
-    if (!taken) byId.set(product.id, product);
-    else if (taken.sku !== product.sku && product.sku && !byId.has(product.sku)) byId.set(product.sku, { ...product, id: product.sku });
+  for (const product of products) {
+    const id = owner.get(product.id) === product.sku ? product.id : product.sku;
+    if (id && !byId.has(id)) byId.set(id, { ...product, id });
   }
   return [...byId.values()];
 }
@@ -132,15 +159,17 @@ export function applyFilters(products: Product[], f: Filters): Product[] {
   );
 }
 
-export type Facet = "category" | "country" | "brand" | "chain";
+export type Facet = "category" | "country" | "brand" | "chain" | "kosher";
 
 /** Options for each dropdown given all the *other* active filters, so no choice leads to an empty page. */
 export function facets(products: Product[], f: Filters): Record<Facet, string[]> {
   const options = (facet: Facet) => {
-    const values = applyFilters(products, { ...f, [facet]: "" }).flatMap((p) => (facet === "chain" ? p.chains : p[facet]));
-    return [...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b, "he"));
+    const values = applyFilters(products, { ...f, [facet]: "" }).flatMap((p) =>
+      facet === "chain" ? p.chains : facet === "kosher" ? (p.kosher === "passover" ? ["yes", "passover"] : (p.kosher ?? "")) : p[facet]);
+    // The current choice stays listed even when another filter rules it out.
+    return [...new Set([...values, f[facet]])].filter(Boolean).sort((a, b) => a.localeCompare(b, "he"));
   };
-  return { category: options("category"), country: options("country"), brand: options("brand"), chain: options("chain") };
+  return { category: options("category"), country: options("country"), brand: options("brand"), chain: options("chain"), kosher: options("kosher") };
 }
 
 export const SORTS = ["default", "name", "price-asc", "price-desc"] as const;
