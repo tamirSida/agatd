@@ -1,0 +1,246 @@
+"use client";
+import { doc, onSnapshot } from "firebase/firestore";
+import { ArrowRight, CircleCheck, Download, FileText, MessageCircle, Paperclip, Phone, Printer, RotateCcw, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Guard, NotFound } from "@/components/guard";
+import { Progress, StatusActions, StatusBadge } from "@/components/order";
+import { CaseNote, Price, ProductImage } from "@/components/product";
+import { Button, buttonClass, IconButton } from "@/components/ui/button";
+import { SelectField, TextArea } from "@/components/ui/field";
+import { Card, ErrorMessage, SkeletonList } from "@/components/ui/states";
+import { db } from "@/lib/firebase";
+import { useFormat, useT } from "@/lib/lang";
+import { assignOrder, attachDocument, DOCUMENT_TYPES, MAX_DOCUMENT_BYTES, openDocument, saveStaffNote } from "@/lib/order-actions";
+import { itemId, orderCsv, orderNumber, priceDrift, setCartQuantity, toOrder } from "@/lib/orders";
+import { whatsappUrl } from "@/lib/people";
+import { toPerson } from "@/lib/records";
+import { useSession } from "@/lib/session";
+import type { Order, Person } from "@/lib/types";
+import { useCatalog } from "@/lib/use-catalog";
+import { usePeople } from "@/lib/use-live";
+
+function ContactLinks({ phone, message }: { phone: string; message?: string }) {
+  const t = useT();
+  if (!phone) return null;
+  return (
+    <div className="no-print flex flex-wrap gap-2">
+      <a href={`tel:${phone}`} className={buttonClass({ variant: "secondary", size: "sm" })}><Phone className="size-4" aria-hidden />{t("call")}</a>
+      <a href={whatsappUrl(phone, message)} target="_blank" rel="noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}><MessageCircle className="size-4" aria-hidden />{t("whatsapp")}</a>
+    </div>
+  );
+}
+
+function Items({ order, staff }: { order: Order; staff: boolean }) {
+  const t = useT();
+  const { money } = useFormat();
+  const { byId } = useCatalog();
+  const drift = staff ? priceDrift(order.items, byId) : new Map<string, number>();
+  return (
+    <Card className="p-0 sm:p-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-5">
+        <h2 className="font-bold">{t("items")}</h2>
+        {drift.size > 0 && <p className="no-print flex items-center gap-1.5 text-sm text-amber-900"><TriangleAlert className="size-4" aria-hidden />{t("priceChangedSummary", { n: drift.size })}</p>}
+      </div>
+      <ul>
+        {order.items.map((item, i) => (
+          <li key={`${item.productId}-${i}`} className="grid grid-cols-[3rem_1fr_auto] items-center gap-x-3 border-t border-line px-4 py-3 sm:px-5">
+            <ProductImage src={byId.get(item.productId)?.image} className="size-12 rounded-lg" />
+            <div className="min-w-0">
+              <p className="leading-snug font-medium" dir="auto">{item.name}</p>
+              <p className="flex flex-wrap gap-x-2 text-sm text-muted">
+                {staff && <bdi className="tabular">{item.barcode}</bdi>}
+                <Price value={item.unitPrice} className="text-sm font-normal" />
+                {drift.has(item.productId) && <span className="no-print font-medium text-amber-900">{t("priceChanged", { price: money(drift.get(item.productId)!) })}</span>}
+              </p>
+            </div>
+            <div className="grid justify-items-end text-end">
+              <span className="tabular font-bold">{t("units", { n: item.quantity })}</span>
+              <CaseNote quantity={item.quantity} packSize={item.packSize} />
+              {item.unitPrice !== null && <bdi className="tabular text-sm">{money(item.unitPrice * item.quantity)}</bdi>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="border-t border-line p-4 sm:px-5">
+        <div className="flex items-baseline justify-between"><span>{t("total")} <span className="text-sm text-muted">({t("units", { n: order.units })})</span></span><bdi className="tabular text-xl font-bold">{money(order.total)}</bdi></div>
+        <p className="text-sm text-muted">{t("totalNote")} {order.unpriced > 0 && t("unpricedNote", { n: order.unpriced })}</p>
+      </div>
+    </Card>
+  );
+}
+
+function Documents({ order, staff }: { order: Order; staff: boolean }) {
+  const t = useT();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const attach = async (file: File | undefined) => {
+    if (!file) return;
+    if (!DOCUMENT_TYPES.includes(file.type)) return toast.error(t("fileTypeInvalid"));
+    if (file.size > MAX_DOCUMENT_BYTES) return toast.error(t("fileTooBig"));
+    setBusy(true);
+    await attachDocument(order, file).then(() => toast.success(t("saved")), () => toast.error(t("actionFailed")));
+    setBusy(false);
+  };
+  if (!staff && !order.documents.length) return null;
+  return (
+    <Card className="no-print grid gap-3">
+      <h2 className="font-bold">{t("documents")}</h2>
+      {order.documents.length ? (
+        <ul className="grid gap-1">
+          {order.documents.map((d) => (
+            <li key={d.pathname}><button type="button" onClick={() => openDocument(order, d.pathname).catch(() => toast.error(t("actionFailed")))} className="flex min-h-11 w-full items-center gap-2 rounded-lg text-start font-medium text-brand hover:underline"><FileText className="size-5 shrink-0" aria-hidden /><bdi className="min-w-0 truncate">{d.name}</bdi></button></li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-muted">{t("noDocuments")}</p>}
+      {staff && (
+        <div className="grid gap-1.5">
+          <input ref={input} type="file" accept={DOCUMENT_TYPES.join(",")} hidden onChange={(e) => { attach(e.target.files?.[0]); e.target.value = ""; }} />
+          <Button variant="secondary" busy={busy} onClick={() => input.current?.click()}>{!busy && <Paperclip className="size-4" aria-hidden />}{t(busy ? "uploading" : "addDocument")}</Button>
+          <p className="text-sm text-muted">{t("documentHint")}</p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function StaffNote({ order }: { order: Order }) {
+  const t = useT();
+  const [draft, setDraft] = useState(order.staffNote);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setDraft(order.staffNote), [order.staffNote]);
+  const save = async () => {
+    setBusy(true);
+    await saveStaffNote(order, draft).then(() => toast.success(t("saved")), () => toast.error(t("actionFailed")));
+    setBusy(false);
+  };
+  return (
+    <Card className="no-print grid gap-3">
+      <TextArea label={t("staffNote")} hint={t("staffNoteHint")} maxLength={2000} value={draft} onChange={(e) => setDraft(e.target.value)} />
+      <Button variant="secondary" busy={busy} disabled={draft.trim() === order.staffNote} onClick={save}>{t("save")}</Button>
+    </Card>
+  );
+}
+
+/** Lets an admin hand the order to a worker. */
+function Assign({ order }: { order: Order }) {
+  const t = useT();
+  const people = usePeople(true);
+  const workers = people.data.filter((p) => p.role === "agent" && (p.active || p.id === order.agentId));
+  return (
+    <Card className="no-print">
+      <SelectField label={t("assignedTo")} value={order.agentId ?? ""} disabled={people.status !== "ready"}
+        options={[{ value: "", label: t("unassigned") }, ...workers.map((w) => ({ value: w.id, label: w.name }))]}
+        onChange={(e) => assignOrder(order, e.target.value || null).then(() => toast.success(t("saved")), () => toast.error(t("actionFailed")))} />
+    </Card>
+  );
+}
+
+/** The customer's contact person at AGAT&D. */
+function Contact({ agentId, message }: { agentId: string; message: string }) {
+  const t = useT();
+  const [worker, setWorker] = useState<Person | null>(null);
+  useEffect(() => onSnapshot(doc(db, "users", agentId), (s) => setWorker(s.exists() ? toPerson(s.id, s.data()) : null), () => setWorker(null)), [agentId]);
+  if (!worker) return null;
+  return <Card className="no-print grid gap-3"><div><h2 className="font-bold">{t("contactUs")}</h2><p dir="auto">{worker.name}</p></div><ContactLinks phone={worker.phone} message={message} /></Card>;
+}
+
+function OrderDetails({ order, user }: { order: Order; user: Person }) {
+  const t = useT();
+  const router = useRouter();
+  const { dateTime } = useFormat();
+  const { cart, client, replaceCart } = useSession();
+  const { byId } = useCatalog();
+  const [placed, setPlaced] = useState(false);
+  useEffect(() => setPlaced(new URLSearchParams(window.location.search).has("placed")), []);
+  const staff = user.role !== "client";
+  const number = orderNumber(order.id);
+  const title = t("orderNo", { n: number });
+
+  const reorder = () => {
+    if (!cart) return;
+    const known = order.items.filter((i) => byId.has(i.productId));
+    replaceCart(known.reduce((next, item) => {
+      const existing = next.find((i) => itemId(i) === item.productId)?.quantity ?? 0;
+      return setCartQuantity(next, byId.get(item.productId)!, existing + item.quantity);
+    }, cart));
+    toast.success(t("reordered", { n: known.length }), known.length < order.items.length ? { description: t("reorderSkipped", { n: order.items.length - known.length }) } : undefined);
+    router.push("/cart");
+  };
+  const download = () => {
+    const csv = orderCsv(order, [t("barcode"), t("items"), t("qty"), t("unitPrice"), t("lineTotal"), t("total")]);
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    Object.assign(document.createElement("a"), { href: url, download: `order-${number}.csv` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  return (
+    <article>
+      {placed && (
+        <div role="status" className="no-print mb-5 flex items-start gap-3 rounded-2xl bg-emerald-100 p-4 text-emerald-900 animate-fade">
+          <CircleCheck className="size-6 shrink-0" aria-hidden /><div><p className="font-bold">{t("orderPlacedTitle")}</p><p>{t("orderPlacedBody")}</p></div>
+        </div>
+      )}
+      <header className="mb-5 grid gap-4">
+        <div className="flex items-start gap-1">
+          <Link href="/orders" aria-label={t("back")} className="no-print -ms-2 grid size-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-brand-soft hover:text-brand"><ArrowRight className="size-5 ltr:-scale-x-100" /></Link>
+          <div className="min-w-0 flex-1 pt-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-2xl font-bold" dir="auto">{staff ? order.customer : title}</h1><StatusBadge status={order.status} /></div>
+            <p className="text-muted">{staff && `${title} · `}{dateTime(order.createdAt)}</p>
+          </div>
+          <IconButton label={t("exportCsv")} onClick={download} className="no-print"><Download className="size-5" /></IconButton>
+          <IconButton label={t("print")} onClick={() => window.print()} className="no-print"><Printer className="size-5" /></IconButton>
+        </div>
+        <div className="no-print flex flex-wrap gap-2 empty:hidden">
+          {!staff && <Button variant="secondary" disabled={!cart || !byId.size} onClick={reorder}><RotateCcw className="size-4" aria-hidden />{t("reorder")}</Button>}
+          <StatusActions order={order} user={user} />
+        </div>
+      </header>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_22rem]">
+        <div className="grid gap-5">
+          {order.status !== "cancelled" && <Card className="no-print"><h2 className="mb-4 font-bold">{t("history")}</h2><Progress order={order} /></Card>}
+          {!staff && order.staffNote && <Card className="border-brand/40 bg-brand-soft"><h2 className="font-bold">AGAT&amp;D</h2><p className="whitespace-pre-line" dir="auto">{order.staffNote}</p></Card>}
+          <Items order={order} staff={staff} />
+        </div>
+        <div className="grid gap-5">
+          {(staff || order.delivery || order.notes) && (
+            <Card className="grid gap-3">
+              <h2 className="font-bold">{t("deliveryDetails")}</h2>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+                {([["email", staff ? order.clientEmail : ""], ["contactName", order.delivery?.contactName], ["phone", order.delivery?.phone], ["address", order.delivery?.address], ["orderNotes", order.notes]] as const)
+                  .filter(([, value]) => value).map(([key, value]) => <div key={key} className="contents"><dt className="text-muted">{t(key)}</dt><dd className="min-w-0 break-words whitespace-pre-line"><bdi>{value}</bdi></dd></div>)}
+              </dl>
+              {staff && <ContactLinks phone={order.delivery?.phone ?? ""} message={title} />}
+            </Card>
+          )}
+          {user.role === "admin" && <Assign order={order} />}
+          {staff && <StaffNote order={order} />}
+          <Documents order={order} staff={staff} />
+          {!staff && client?.agentId && <Contact agentId={client.agentId} message={title} />}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function LiveOrder({ id, user }: { id: string; user: Person }) {
+  const [order, setOrder] = useState<Order | null | "error" | undefined>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => onSnapshot(doc(db, "orders", id), (s) => setOrder(s.exists() ? toOrder(s.id, s.data({ serverTimestamps: "estimate" })) : null),
+    // Rules answer "denied" for other people's orders and for ones that don't exist.
+    (error) => setOrder(error.code === "permission-denied" ? null : "error")), [id, attempt]);
+  const content = useMemo(() => {
+    if (order === undefined) return <SkeletonList />;
+    if (order === "error") return <ErrorMessage onRetry={() => { setOrder(undefined); setAttempt((n) => n + 1); }} />;
+    return order ? <OrderDetails order={order} user={user} /> : <NotFound />;
+  }, [order, user]);
+  return content;
+}
+
+export default function OrderPage() {
+  const { id } = useParams<{ id: string }>();
+  return <Guard roles={["admin", "agent", "client"]}>{(user) => <LiveOrder key={id} id={id} user={user} />}</Guard>;
+}

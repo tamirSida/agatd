@@ -1,107 +1,90 @@
 rules_version = '2';
+// Shared by v1 (static site) and v2 (web/). Roles: admin, agent (worker), client (business customer).
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Basic security rules that allow authenticated users to access the necessary collections
-    
-    // Match all documents in the users collection
-    match /users/{userId} {
-      // Allow authenticated users to read and write their own documents
-      // Allow admins to read and write all documents
-      allow read, write: if request.auth != null && 
-        (request.auth.uid == userId || 
-         exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function clientPath(uid) { return /databases/$(database)/documents/clients/$(uid); }
+
+    function isSelf(uid) { return request.auth != null && request.auth.uid == uid; }
+    // The caller's role, or null for visitors, unknown accounts and deactivated people.
+    function role() {
+      return request.auth != null && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.get('active', true) == true
+        ? get(userPath(request.auth.uid)).data.role : null;
     }
-    
-    // Match all documents in the clients collection
-    match /clients/{clientId} {
-      // Allow authenticated users to read and write their own documents
-      // Allow agents to read all client documents (for dashboard)
-      // Allow admins to read and write all documents
-      allow read: if request.auth != null && 
-        (request.auth.uid == clientId || 
-         exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' || 
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'agent'));
-      
-      // Allow write access to admins
-      allow write: if request.auth != null && 
-         exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
-      
-      // Allow clients to update and create their own documents, including cart operations
-      allow update, create: if request.auth != null && request.auth.uid == clientId;
+    function isAdmin() { return role() == 'admin'; }
+    function isWorker() { return role() == 'agent'; }
+    function isActive() { return role() != null; }
+
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function shortText(value, max) { return value is string && value.size() <= max; }
+
+    match /users/{uid} {
+      function validRole() { return request.resource.data.role in ['admin', 'agent', 'client']; }
+
+      // Everyone reads their own profile; a customer also reads their assigned worker's.
+      allow get: if isSelf(uid) || isAdmin()
+        || (isActive() && exists(clientPath(request.auth.uid)) && get(clientPath(request.auth.uid)).data.get('agentId', null) == uid);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && validRole();
+      // Nobody changes their own role or active flag, so an admin cannot lock themselves out.
+      allow update: if (isAdmin() && validRole() && (!isSelf(uid) || !changed().hasAny(['role', 'active'])))
+        || (isSelf(uid) && isActive() && changed().hasOnly(['name', 'phone'])
+            && shortText(request.resource.data.get('name', ''), 120) && shortText(request.resource.data.get('phone', ''), 40));
+      allow delete: if isAdmin() && !isSelf(uid);
     }
-    
-    // Match all documents in the agents collection
-    match /agents/{agentId} {
-      // Allow authenticated users to read and write their own documents
-      // Allow admins to read and write all documents
-      allow read, write: if request.auth != null && 
-        (request.auth.uid == agentId || 
-         exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+
+    match /clients/{uid} {
+      allow read: if isAdmin() || (isSelf(uid) && isActive()) || (isWorker() && resource.data.get('agentId', null) == request.auth.uid);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isSelf(uid) && isActive() && changed().hasOnly(['likes', 'cart', 'lastOrderId', 'lastOrderDate', 'phone', 'contactName', 'address']));
     }
-    
-    // Registration requests
-    match /registrationRequests/{requestId} {
-      allow read: if request.auth != null && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
-      allow create: if true; // Anyone can request registration
-      allow update, delete: if request.auth != null && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+
+    match /agents/{uid} { // v1 only
+      allow read: if isAdmin() || isSelf(uid);
+      allow write: if isAdmin() || (isSelf(uid) && isWorker());
     }
-    
-    // Orders collection
+
     match /orders/{orderId} {
-      // Allow clients to create orders and read their own orders
-      allow create: if request.auth != null && 
-                     request.resource.data.clientId == request.auth.uid;
-      
-      // Allow clients to read their own orders
-      allow read: if request.auth != null && 
-                   resource.data.clientId == request.auth.uid;
-      
-      // Allow agents to read, update and delete orders for their clients
-      allow read, update, delete: if request.auth != null && 
-                           exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-                           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'agent' && 
-                           resource.data.agentId == request.auth.uid;
-      
-      // Allow admins to read and write all orders
-      allow read, write: if request.auth != null && 
-                          exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-                          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      function statuses() { return ['pending', 'processing', 'shipped', 'completed', 'cancelled']; }
+      function isMine() { return resource.data.clientId == request.auth.uid; }
+      function isMyCustomers() { return isWorker() && resource.data.get('agentId', null) == request.auth.uid; }
+
+      allow read: if isAdmin() || (isActive() && isMine()) || isMyCustomers();
+
+      allow create: if isActive()
+        && request.resource.data.keys().hasOnly(['clientId', 'clientEmail', 'clientName', 'agentId', 'items', 'notes', 'status',
+             'createdAt', 'updatedAt', 'delivery', 'history'])
+        && request.resource.data.clientId == request.auth.uid
+        && request.resource.data.clientEmail == request.auth.token.email
+        && request.resource.data.agentId == get(clientPath(request.auth.uid)).data.get('agentId', null)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 300
+        && shortText(request.resource.data.get('notes', ''), 2000)
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+
+      allow update: if request.resource.data.status in statuses() && request.resource.data.updatedAt == request.time && (
+        (isAdmin() && changed().hasOnly(['status', 'updatedAt', 'history', 'staffNote', 'documents', 'agentId']))
+        || (isMyCustomers() && changed().hasOnly(['status', 'updatedAt', 'history', 'staffNote', 'documents']))
+        // A customer may only cancel, and only before work starts.
+        || (isActive() && isMine() && changed().hasOnly(['status', 'updatedAt', 'history'])
+            && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'));
+
+      allow delete: if isAdmin();
     }
-    
-    // Notifications collection
-    match /notifications/{notificationId} {
-      // Allow users to read their own notifications
-      allow read: if request.auth != null && 
-                  (resource.data.recipientId == request.auth.uid ||
-                   // Allow agents to read notifications where they are the agentId
-                   (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-                    get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'agent' &&
-                    resource.data.agentId == request.auth.uid) ||
-                   // Allow admins to read all notifications
-                   (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-                    get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
-      
-      // Allow users to mark their own notifications as read
-      allow update: if request.auth != null && 
-                    resource.data.recipientId == request.auth.uid && 
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      
-      // Simplified rule to allow clients to create notifications
-      allow create: if request.auth != null &&
-                    exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      
-      // Allow admins to fully manage all notifications
-      allow write: if request.auth != null && 
-                    exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-                    get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+
+    match /catalog/{doc} {
+      allow get: if true;
+      allow write: if isAdmin();
+    }
+
+    match /notifications/{id} { // v1 only
+      allow read: if isAdmin() || (isActive() && (resource.data.get('recipientId', null) == request.auth.uid
+        || (isWorker() && resource.data.get('agentId', null) == request.auth.uid)));
+      allow create: if isAdmin() || (isActive() && request.resource.data.clientId == request.auth.uid && request.resource.data.read == false);
+      allow update: if isAdmin() || (isActive() && resource.data.get('recipientId', null) == request.auth.uid && changed().hasOnly(['read']));
+      allow delete: if isAdmin();
     }
   }
 }

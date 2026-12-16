@@ -1,0 +1,120 @@
+"use client";
+import clsx from "clsx";
+import { CircleUser, ClipboardList, Heart, ImageIcon, Languages, LayoutGrid, LogIn, ShoppingCart, Users, WifiOff, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { toast, Toaster } from "sonner";
+import type { Key } from "@/lib/i18n";
+import { useLang, useSetLang, useT } from "@/lib/lang";
+import { useSession } from "@/lib/session";
+import { OPEN, useOrders } from "@/lib/use-live";
+import { buttonClass } from "./ui/button";
+
+type Item = { href: string; label: Key; icon: LucideIcon; badge?: number };
+
+/** Counts orders waiting for staff, and announces new ones on whatever page they are. */
+function usePendingOrders() {
+  const t = useT();
+  const { user, isStaff } = useSession();
+  const orders = useOrders(isStaff ? user : null, OPEN, 200);
+  const seen = useRef<Set<string> | null>(null);
+  const pending = orders.data.filter((o) => o.status === "pending");
+  useEffect(() => {
+    if (orders.status !== "ready") { seen.current = null; return; }
+    const known = seen.current;
+    if (known) for (const o of pending) if (!known.has(o.id)) toast.info(t("newOrder", { name: o.customer }));
+    seen.current = new Set([...(known ?? []), ...orders.data.map((o) => o.id)]);
+  }, [orders]); // eslint-disable-line react-hooks/exhaustive-deps
+  return pending.length;
+}
+
+function useNavItems(): Item[] {
+  const { user, cart } = useSession();
+  const pending = usePendingOrders();
+  const catalog: Item = { href: "/", label: "catalog", icon: LayoutGrid };
+  const orders: Item = { href: "/orders", label: "orders", icon: ClipboardList, badge: pending };
+  const account: Item = { href: "/account", label: "account", icon: CircleUser };
+  switch (user?.role) {
+    case "admin": return [orders, { href: "/people", label: "people", icon: Users }, { href: "/images", label: "images", icon: ImageIcon }, catalog, account];
+    case "agent": return [orders, { href: "/customers", label: "customers", icon: Users }, catalog, account];
+    case "client": return [catalog, { href: "/favorites", label: "favorites", icon: Heart }, { href: "/cart", label: "cart", icon: ShoppingCart, badge: cart?.length }, orders, account];
+    default: return [];
+  }
+}
+
+const Badge = ({ count, className }: { count?: number; className?: string }) =>
+  count ? <span className={clsx("tabular grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-xs font-bold text-white", className)}>{count > 99 ? "99+" : count}</span> : null;
+
+function useOnline() {
+  return useSyncExternalStore((notify) => {
+    window.addEventListener("online", notify);
+    window.addEventListener("offline", notify);
+    return () => { window.removeEventListener("online", notify); window.removeEventListener("offline", notify); };
+  }, () => navigator.onLine, () => true);
+}
+
+export function LanguageButton() {
+  const t = useT();
+  const lang = useLang();
+  const setLang = useSetLang();
+  return (
+    <button type="button" onClick={() => setLang(lang === "he" ? "en" : "he")} aria-label={t("language")} className={buttonClass({ variant: "ghost" }, "px-3")}>
+      <Languages className="size-4" aria-hidden />
+      <span lang={lang === "he" ? "en" : "he"}>{lang === "he" ? "English" : "עברית"}</span>
+    </button>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const t = useT();
+  const lang = useLang();
+  const pathname = usePathname();
+  const { status } = useSession();
+  const items = useNavItems();
+  const online = useOnline();
+  const isCurrent = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+
+  return (
+    <>
+      <a href="#main" className="sr-only z-50 rounded-xl bg-white p-3 focus:not-sr-only focus:fixed focus:start-3 focus:top-3">{t("skipToContent")}</a>
+      <header className="no-print sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4">
+          <Link href="/" aria-label={t("appName")} className="shrink-0"><img src="/logo.webp" alt="" className="h-11 w-auto" /></Link>
+          {items.length > 0 && (
+            <nav aria-label={t("mainNav")} className="hidden flex-1 gap-1 md:flex">
+              {items.map(({ href, label, icon: Icon, badge }) => (
+                <Link key={href} href={href} aria-current={isCurrent(href) ? "page" : undefined}
+                  className={clsx("flex h-11 items-center gap-2 rounded-xl px-3 font-medium transition-colors", isCurrent(href) ? "bg-brand-soft text-brand-deep" : "text-muted hover:text-ink")}>
+                  <Icon className="size-4.5" aria-hidden />{t(label)}<Badge count={badge} />
+                </Link>
+              ))}
+            </nav>
+          )}
+          <div className="ms-auto flex items-center gap-1">
+            <LanguageButton />
+            {status === "visitor" && pathname !== "/login" && <Link href="/login" className={buttonClass({ size: "sm" })}><LogIn className="size-4 rtl:-scale-x-100" aria-hidden />{t("signIn")}</Link>}
+          </div>
+        </div>
+      </header>
+      {!online && <p role="status" className="no-print flex items-center justify-center gap-2 bg-ink px-4 py-2 text-center text-sm text-white"><WifiOff className="size-4 shrink-0" aria-hidden />{t("offline")}</p>}
+
+      <main id="main" tabIndex={-1} className={clsx("mx-auto max-w-7xl px-4 py-5 outline-none md:py-8", items.length > 0 && "pb-nav md:pb-8")}>{children}</main>
+
+      {items.length > 0 && (
+        <nav aria-label={t("mainNav")} className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+          <ul className="mx-auto flex max-w-lg">
+            {items.map(({ href, label, icon: Icon, badge }) => (
+              <li key={href} className="flex-1">
+                <Link href={href} aria-current={isCurrent(href) ? "page" : undefined} className={clsx("relative grid h-16 place-content-center justify-items-center gap-1 text-xs font-medium", isCurrent(href) ? "text-brand" : "text-muted")}>
+                  <Icon className="size-5.5" aria-hidden />{t(label)}<Badge count={badge} className="absolute start-1/2 top-1.5 ms-1" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <Toaster dir={lang === "he" ? "rtl" : "ltr"} position="top-center" richColors closeButton={false} toastOptions={{ style: { fontFamily: "inherit", fontSize: 15 } }} />
+    </>
+  );
+}

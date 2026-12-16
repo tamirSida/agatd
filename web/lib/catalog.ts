@@ -1,0 +1,157 @@
+import Papa from "papaparse";
+import { parsePrice } from "./price";
+import type { Product, ProductType, Size, SpecKey } from "./types";
+
+type Row = Record<string, string>;
+
+const clean = (s: string | undefined) => (s ?? "").normalize("NFKC").replace(/[​-‏‪-‮﻿]/g, "").replace(/\s+/g, " ").trim();
+const isTrue = (s: string | undefined) => s?.toUpperCase() === "TRUE";
+
+const CATEGORY_ALIASES: Record<string, string> = { "ג'ין פרמיום": "ג'ין פרימיום" };
+const COUNTRY_ALIASES: Record<string, string> = { גואטמלה: "גואטמאלה", דובאי: "איחוד האמירויות", קליפורניה: 'ארה"ב' };
+const LIQUID_FOODS = new Set(["מיץ", "סירופ"]);
+
+const SPEC_COLUMNS: [SpecKey, string[]][] = [
+  ["kind", ["סוג"]],
+  ["sweetness", ["רמת מתיקות"]],
+  ["vintage", ["בציר"]],
+  ["grapes", ["זן ענב"]],
+  ["beerStyle", ["סגנון בירה:"]],
+  ["age", ["שנות יישון"]],
+  ["cask", ["סוג חבית/סיום יישון"]],
+  ["region", ["אזור גיאוגרפי"]],
+  ["abv", ["חוזק אלכוהול", "אחוז אלכוהול"]],
+];
+
+/** The first non-empty column, because each sheet names the same thing differently. */
+const pick = (row: Row, ...columns: string[]) => columns.map((c) => row[c]).find(Boolean) ?? "";
+
+function parseKosher(row: Row): Product["kosher"] {
+  const value = row["כשרות"] ?? "";
+  if (row["כשר לפסח"]?.includes("כשר") || value === 'כשל"פ') return "passover";
+  if (value.startsWith("לא")) return "no";
+  return value.startsWith("כשר") ? "yes" : null;
+}
+
+function parseSize(row: Row, category: string): Size | null {
+  const volume = pick(row, "נפח", "נפח (ליטר)");
+  const weight = row["משקל"] ?? "";
+  const raw = volume || weight;
+  if (!raw) return null;
+  const match = raw.match(/^([\d.]+)\s*(?:ליטר|ל'?)?$/);
+  if (!match) return { value: raw, unit: "" };
+  const value = Number(match[1]);
+  if (volume) return { value, unit: "l" };
+  if (LIQUID_FOODS.has(category)) return { value, unit: value < 20 ? "l" : "g" };
+  // The sheet mixes units: small numbers are kilos, the rest are grams.
+  return { value, unit: value < 10 ? "kg" : "g" };
+}
+
+function parseRow(type: ProductType, row: Row): Product | null {
+  const name = type === "whiskey" ? pick(row, "תיאור פריט", "שם פריט אוטומטי") : pick(row, "שם פריט אוטומטי", "תיאור פריט");
+  const sku = pick(row, "מקט", "פריט");
+  const barcode = /^\d+$/.test(row["ברקוד"] ?? "") ? row["ברקוד"]! : "";
+  const id = barcode || sku;
+  if (!name || !/^[\w-]+$/.test(id)) return null;
+
+  let category = type === "whiskey" ? pick(row, "סוג") : pick(row, "קטגוריה אוטומטי", "קטגוריה");
+  if (category.length > 30) category = ""; // a description typed into the wrong column
+  category = CATEGORY_ALIASES[category] ?? category;
+  const country = row["מדינה"] ?? "";
+
+  return {
+    id, sku, barcode, type, name, category,
+    brand: pick(row, "קבוצה / מותג", "קבוצה / מותג אוטומטי", "מותג"),
+    country: COUNTRY_ALIASES[country] ?? country,
+    description: pick(row, "תאור", "הערות מקצועיות", "הערה:"),
+    price: parsePrice(row["מחירון"]),
+    packSize: Math.max(1, Math.floor(Number(row["גורם אירוז"])) || 1),
+    isNew: isTrue(row["IsNew"]),
+    kosher: parseKosher(row),
+    size: parseSize(row, category),
+    specs: SPEC_COLUMNS.filter(([key]) => !(key === "kind" && type === "whiskey"))
+      .map(([key, columns]) => ({ key, value: pick(row, ...columns) }))
+      .filter((s) => s.value && s.value !== "-"),
+    chains: Object.keys(row).filter((c) => c !== "IsNew" && isTrue(row[c])),
+    image: null,
+  };
+}
+
+export function parseSheet(type: ProductType, csv: string): Product[] {
+  const { data } = Papa.parse<Row>(csv, { header: true, skipEmptyLines: "greedy", transformHeader: clean, transform: clean });
+  return data.flatMap((row) => parseRow(type, row) ?? []);
+}
+
+/** Joins the sheets with unique ids. A few barcodes repeat across different products; later ones use their SKU. */
+export function mergeProducts(sheets: Product[][]): Product[] {
+  const byId = new Map<string, Product>();
+  for (const product of sheets.flat()) {
+    const taken = byId.get(product.id);
+    if (!taken) byId.set(product.id, product);
+    else if (taken.sku !== product.sku && product.sku && !byId.has(product.sku)) byId.set(product.sku, { ...product, id: product.sku });
+  }
+  return [...byId.values()];
+}
+
+export type Filters = {
+  q: string;
+  type: ProductType | "";
+  category: string;
+  country: string;
+  brand: string;
+  kosher: "" | "yes" | "passover" | "no";
+  chain: string;
+  isNew: boolean;
+};
+export const NO_FILTERS: Filters = { q: "", type: "", category: "", country: "", brand: "", kosher: "", chain: "", isNew: false };
+
+export const normalizeText = (s: string) => s.toLowerCase().normalize("NFKC").replace(/["'`׳״’”“֑-ׇ]/g, "").replace(/\s+/g, " ").trim();
+
+const searchTexts = new WeakMap<Product, string>();
+function searchText(p: Product) {
+  let text = searchTexts.get(p);
+  if (text === undefined) {
+    text = normalizeText([p.name, p.brand, p.barcode, p.sku, p.country, p.category, p.description].join(" "));
+    searchTexts.set(p, text);
+  }
+  return text;
+}
+
+export function applyFilters(products: Product[], f: Filters): Product[] {
+  const words = normalizeText(f.q).split(" ").filter(Boolean);
+  return products.filter(
+    (p) =>
+      (!f.type || p.type === f.type) &&
+      (!f.category || p.category === f.category) &&
+      (!f.country || p.country === f.country) &&
+      (!f.brand || p.brand === f.brand) &&
+      (!f.kosher || p.kosher === f.kosher || (f.kosher === "yes" && p.kosher === "passover")) &&
+      (!f.chain || p.chains.includes(f.chain)) &&
+      (!f.isNew || p.isNew) &&
+      words.every((w) => searchText(p).includes(w)),
+  );
+}
+
+export type Facet = "category" | "country" | "brand" | "chain";
+
+/** Options for each dropdown given all the *other* active filters, so no choice leads to an empty page. */
+export function facets(products: Product[], f: Filters): Record<Facet, string[]> {
+  const options = (facet: Facet) => {
+    const values = applyFilters(products, { ...f, [facet]: "" }).flatMap((p) => (facet === "chain" ? p.chains : p[facet]));
+    return [...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b, "he"));
+  };
+  return { category: options("category"), country: options("country"), brand: options("brand"), chain: options("chain") };
+}
+
+export const SORTS = ["default", "name", "price-asc", "price-desc"] as const;
+export type Sort = (typeof SORTS)[number];
+
+export function sortProducts(products: Product[], sort: Sort): Product[] {
+  if (sort === "name") return products.toSorted((a, b) => a.name.localeCompare(b.name, "he"));
+  if (sort === "default") return products.toSorted((a, b) => Number(b.isNew) - Number(a.isNew) || Number(!!b.image) - Number(!!a.image));
+  const direction = sort === "price-asc" ? 1 : -1;
+  return products.toSorted((a, b) => {
+    if (a.price === null || b.price === null) return Number(a.price === null) - Number(b.price === null);
+    return (a.price - b.price) * direction;
+  });
+}

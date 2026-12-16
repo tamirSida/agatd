@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.vercel
+.env*
+next-env.d.ts
+*.tsbuildinfo
+!package-lock.json
+
+# The repo root ignores every images/ folder; these are routes.
+!images/

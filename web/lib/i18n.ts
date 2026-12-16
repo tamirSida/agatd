@@ -1,0 +1,128 @@
+export type Lang = "he" | "en";
+
+const he = {
+  appName: "AGAT&D הזמנות", tagline: "קטלוג והזמנות ללקוחות עסקיים", skipToContent: "דילוג לתוכן",
+  // navigation
+  catalog: "קטלוג", favorites: "מועדפים", cart: "עגלה", orders: "הזמנות", people: "אנשים", customers: "לקוחות", images: "תמונות",
+  account: "חשבון", signIn: "כניסה", signOut: "יציאה", mainNav: "ניווט ראשי", language: "שפה",
+  // general
+  save: "שמירה", cancel: "ביטול", close: "סגירה", edit: "עריכה", retry: "ניסיון נוסף", loading: "בטעינה…", all: "הכול", saved: "נשמר",
+  clear: "ניקוי", search: "חיפוש", copy: "העתקה", copied: "הועתק", back: "חזרה", optional: "לא חובה", loadMore: "הצגת עוד", more: "עוד",
+  errorTitle: "משהו השתבש", errorBody: "לא הצלחנו לטעון את הנתונים. כדאי לבדוק את החיבור ולנסות שוב.", actionFailed: "הפעולה לא הצליחה. אפשר לנסות שוב.",
+  noPermission: "אין לך הרשאה לפעולה הזו.", notFoundTitle: "הדף לא נמצא", notFoundBody: "ייתכן שהקישור השתנה או שאין לך גישה.", backToCatalog: "לקטלוג",
+  offline: "אין חיבור לאינטרנט. השינויים יישמרו כשהחיבור יחזור.",
+  required: "שדה חובה", invalidEmail: "כתובת האימייל לא תקינה", invalidPhone: "מספר הטלפון קצר מדי",
+  // sign in
+  signInTitle: "כניסה למערכת ההזמנות", signInBody: "עם הפרטים שקיבלת מ־AGAT&D.", email: "אימייל", password: "סיסמה", showPassword: "הצגת סיסמה", hidePassword: "הסתרת סיסמה",
+  forgotPassword: "שכחתי סיסמה", resetSent: "אם הכתובת רשומה אצלנו, נשלח אליה קישור לאיפוס הסיסמה.", enterEmailFirst: "יש להזין אימייל קודם",
+  badCredentials: "האימייל או הסיסמה שגויים.", tooManyAttempts: "יותר מדי ניסיונות. אפשר לנסות שוב בעוד כמה דקות.", networkError: "אין חיבור לשרת. כדאי לבדוק את האינטרנט.",
+  noAccountYet: "עדיין אין לך חשבון? החשבונות נפתחים על ידי צוות AGAT&D.", browseCatalog: "צפייה בקטלוג בלי להתחבר",
+  accountBlockedTitle: "אין גישה לחשבון", accountBlockedBody: "החשבון הושבת או שעדיין לא הוגדר. צוות AGAT&D יוכל לעזור.",
+  // catalog
+  searchPlaceholder: "שם, מותג, ברקוד או מדינה", filters: "סינון", clearFilters: "ניקוי הסינון", showResults: "הצגת {n} מוצרים", results: "{n} מוצרים",
+  type_wine: "יין", type_whiskey: "ויסקי", type_alcohol: "אלכוהול", type_beer: "בירה", type_food: "מזון",
+  category: "קטגוריה", country: "מדינה", brand: "מותג", kosher: "כשרות", chain: "נמכר ברשת", newOnly: "חדשים", isNew: "חדש",
+  kosher_yes: "כשר", kosher_no: "לא כשר", kosher_passover: "כשר לפסח",
+  sort: "מיון", sort_default: "מומלץ", "sort_name": "שם", "sort_price-asc": "מחיר: מהנמוך", "sort_price-desc": "מחיר: מהגבוה",
+  noResultsTitle: "לא נמצאו מוצרים", noResultsBody: "כדאי לנסות מילה אחרת או להסיר חלק מהסינון.",
+  noPrice: "מחיר לפי פנייה", listPrice: "מחירון", perUnit: "ליחידה", barcode: "ברקוד", sku: "מק״ט", size: "תכולה", noImage: "אין תמונה",
+  addToFavorites: "הוספה למועדפים", removeFromFavorites: "הסרה מהמועדפים", unit_l: "ל׳", unit_g: "גרם", unit_kg: "ק״ג",
+  spec_kind: "סוג", spec_sweetness: "מתיקות", spec_vintage: "בציר", spec_grapes: "זן ענבים", spec_abv: "אלכוהול", spec_age: "יישון", spec_cask: "חבית", spec_region: "אזור", spec_beerStyle: "סגנון",
+  // cart
+  addToCart: "הוספה לעגלה", add: "הוספה", addCase: "ארגז ({n})", addCaseLabel: "הוספת ארגז של {n} יחידות", caseOf: "ארגז: {n} יח׳", quantity: "כמות", increase: "הוספת יחידה", decrease: "הפחתת יחידה", remove: "הסרה",
+  cases: "{n} ארגזים", casesAndUnits: "{n} ארגזים + {rest} יח׳", units: "{n} יחידות", lines: "{n} פריטים",
+  cartEmptyTitle: "העגלה ריקה", cartEmptyBody: "מוסיפים מוצרים מהקטלוג, ביחידות או בארגזים.", browse: "לקטלוג המוצרים",
+  productGone: "המוצר כבר לא בקטלוג ולא ייכלל בהזמנה", addedToCart: "נוסף לעגלה", removedFromCart: "{name} הוסר מהעגלה", undo: "החזרה",
+  deliveryDetails: "פרטי אספקה", contactName: "איש קשר", phone: "טלפון", address: "כתובת אספקה", orderNotes: "הערות להזמנה", orderNotesHint: "למשל שעות קבלת סחורה",
+  total: "סה״כ", totalNote: "לפי מחירון. המחיר הסופי נקבע מול AGAT&D.", unpricedNote: "לא כולל {n} פריטים ללא מחיר.",
+  placeOrder: "שליחת ההזמנה", placing: "ההזמנה נשלחת…", tooManyLines: "אפשר לשלוח עד {n} פריטים בהזמנה אחת.",
+  // favorites
+  favoritesEmptyTitle: "אין עדיין מועדפים", favoritesEmptyBody: "סימון מוצר בלב שומר אותו כאן להזמנה מהירה.",
+  // orders
+  status_pending: "התקבלה", status_processing: "בטיפול", status_shipped: "בדרך", status_completed: "הושלמה", status_cancelled: "בוטלה",
+  action_processing: "התחלת טיפול", action_shipped: "סימון: יצאה לדרך", action_completed: "סימון: הושלמה", action_cancelled: "ביטול ההזמנה", action_reopen: "פתיחה מחדש",
+  openOrders: "פתוחות", closedOrders: "סגורות", orderNo: "הזמנה {n}", myOrders: "ההזמנות שלי", orderQueue: "הזמנות לטיפול",
+  searchOrders: "לקוח או מספר הזמנה", ordersEmptyTitle: "עדיין אין הזמנות", ordersEmptyBody: "ההזמנה הראשונה תופיע כאן, עם מעקב עד לאספקה.",
+  queueEmptyTitle: "אין הזמנות פתוחות", queueEmptyBody: "הזמנות חדשות יופיעו כאן מיד כשיישלחו.", closedEmptyTitle: "אין הזמנות סגורות", noMatchTitle: "אין הזמנות שמתאימות לחיפוש", noMatchBody: "כדאי לנסות שם או מספר אחר.",
+  orderPlacedTitle: "ההזמנה נשלחה", orderPlacedBody: "עדכונים על הטיפול בה יופיעו כאן.", items: "פריטים", customer: "לקוח", date: "תאריך", status: "סטטוס",
+  reorder: "הזמנה חוזרת", reordered: "{n} פריטים נוספו לעגלה", reorderSkipped: "{n} פריטים כבר לא בקטלוג", cancelOrderTitle: "לבטל את ההזמנה?", cancelOrderBody: "ההזמנה תסומן כמבוטלת ותישאר בהיסטוריה.", keepOrder: "השארת ההזמנה",
+  statusUpdated: "הסטטוס עודכן: {status}", orderChanged: "ההזמנה עודכנה בינתיים. הנתונים רועננו.", newOrder: "הזמנה חדשה מ{name}",
+  exportCsv: "ייצוא ל־Excel", print: "הדפסה", staffNote: "הערה ללקוח", staffNoteHint: "הלקוח רואה את ההערה הזו", documents: "מסמכים", addDocument: "צירוף מסמך", noDocuments: "אין מסמכים מצורפים.", documentHint: "PDF או תמונה, עד 4MB",
+  fileTooBig: "הקובץ גדול מ־4MB.", fileTypeInvalid: "אפשר לצרף PDF או תמונה.", uploading: "בהעלאה…", priceChanged: "במחירון היום: {price}", priceChangedSummary: "{n} מחירים שונים מהמחירון של היום.",
+  contactUs: "איש הקשר שלך", assignedTo: "עובד מטפל", unassigned: "ללא שיוך", history: "מהלך ההזמנה", byline: "{name}", qty: "כמות", unitPrice: "מחיר יחידה", lineTotal: "סה״כ שורה", pieces: "יח׳",
+  // people
+  addPerson: "הוספת אדם", role: "תפקיד", role_admin: "מנהל", role_agent: "עובד", role_client: "לקוח", tab_client: "לקוחות", tab_agent: "עובדים", tab_admin: "מנהלים",
+  roleHint_admin: "גישה מלאה: הזמנות, אנשים ותמונות.", roleHint_agent: "מטפל בהזמנות של הלקוחות שמשויכים אליו.", roleHint_client: "מזמין מהקטלוג ועוקב אחרי ההזמנות שלו.",
+  fullName: "שם מלא", businessName: "שם העסק", taxId: "ח.פ. / עוסק מורשה", worker: "עובד מטפל", create: "יצירת חשבון", searchPeople: "שם, אימייל או טלפון",
+  emailExists: "כבר יש חשבון עם האימייל הזה.", createdTitle: "החשבון נוצר", createdBody: "יש לשלוח את הפרטים עכשיו. הסיסמה לא תוצג שוב.", sendWhatsapp: "שליחה ב־WhatsApp", copyInvite: "העתקת ההזמנה", done: "סיום",
+  sendReset: "שליחת קישור לקביעת סיסמה", resetSentTo: "נשלח קישור אל {email}", deactivate: "השבתת החשבון", activate: "הפעלת החשבון", inactive: "מושבת", deactivateTitle: "להשבית את {name}?", deactivateBody: "הגישה תיחסם מיד. ההזמנות וההיסטוריה נשמרות, ואפשר להפעיל מחדש.",
+  thisIsYou: "זה החשבון שלך", noPeopleMatch: "לא נמצאו אנשים", peopleEmptyTitle: "אין עדיין אנשים ברשימה", peopleEmptyBody: "יוצרים חשבון ושולחים את פרטי הכניסה.", customersEmptyTitle: "אין לקוחות משויכים", customersEmptyBody: "מנהל יכול לשייך אליך לקוחות.",
+  inviteMessage: "שלום {name},\nנפתח עבורך חשבון במערכת ההזמנות של AGAT&D.\n\nכניסה: {url}\nאימייל: {email}\nסיסמה ראשונית: {password}\n\nמומלץ להחליף סיסמה אחרי הכניסה, בעמוד החשבון.",
+  call: "חיוג", whatsapp: "WhatsApp",
+  // images
+  imagesTitle: "תמונות מוצרים", imagesBody: "אפשר לבחור תמונה למוצר, או להעלות כמה קבצים יחד כששם כל קובץ הוא הברקוד.", uploadMany: "העלאת קבצים", missingOnly: "רק ללא תמונה", imageSaved: "התמונה נשמרה", imagesUploaded: "{n} תמונות נשמרו", imagesUnmatched: "{n} קבצים לא תואמים לאף ברקוד", imagesFailed: "{n} קבצים לא עלו", replaceImage: "החלפת תמונה", addImage: "הוספת תמונה", allHaveImages: "לכל המוצרים יש תמונה",
+  // account
+  myDetails: "הפרטים שלי", changePassword: "החלפת סיסמה", currentPassword: "סיסמה נוכחית", newPassword: "סיסמה חדשה", passwordHint: "לפחות 8 תווים", passwordChanged: "הסיסמה הוחלפה", wrongPassword: "הסיסמה הנוכחית שגויה",
+};
+
+export type Key = keyof typeof he;
+
+const en: Record<Key, string> = {
+  appName: "AGAT&D Orders", tagline: "Catalog and ordering for business customers", skipToContent: "Skip to content",
+  catalog: "Catalog", favorites: "Favorites", cart: "Cart", orders: "Orders", people: "People", customers: "Customers", images: "Images",
+  account: "Account", signIn: "Sign in", signOut: "Sign out", mainNav: "Main navigation", language: "Language",
+  save: "Save", cancel: "Cancel", close: "Close", edit: "Edit", retry: "Try again", loading: "Loading…", all: "All", saved: "Saved",
+  clear: "Clear", search: "Search", copy: "Copy", copied: "Copied", back: "Back", optional: "optional", loadMore: "Show more", more: "More",
+  errorTitle: "Something went wrong", errorBody: "We couldn't load this. Check your connection and try again.", actionFailed: "That didn't work. You can try again.",
+  noPermission: "You don't have permission to do that.", notFoundTitle: "Page not found", notFoundBody: "The link may have changed, or you may not have access.", backToCatalog: "Go to the catalog",
+  offline: "You're offline. Changes will be saved when you reconnect.",
+  required: "Required", invalidEmail: "That email address isn't valid", invalidPhone: "That phone number is too short",
+  signInTitle: "Sign in to AGAT&D Orders", signInBody: "Use the details you received from AGAT&D.", email: "Email", password: "Password", showPassword: "Show password", hidePassword: "Hide password",
+  forgotPassword: "Forgot password", resetSent: "If that address has an account, a password reset link is on its way.", enterEmailFirst: "Enter your email first",
+  badCredentials: "The email or password is wrong.", tooManyAttempts: "Too many attempts. Try again in a few minutes.", networkError: "Can't reach the server. Check your connection.",
+  noAccountYet: "No account yet? The AGAT&D team opens accounts.", browseCatalog: "Browse the catalog without signing in",
+  accountBlockedTitle: "No access", accountBlockedBody: "This account is deactivated or not set up yet. The AGAT&D team can help.",
+  searchPlaceholder: "Name, brand, barcode or country", filters: "Filters", clearFilters: "Clear filters", showResults: "Show {n} products", results: "{n} products",
+  type_wine: "Wine", type_whiskey: "Whisky", type_alcohol: "Spirits", type_beer: "Beer", type_food: "Food",
+  category: "Category", country: "Country", brand: "Brand", kosher: "Kosher", chain: "Sold at", newOnly: "New", isNew: "New",
+  kosher_yes: "Kosher", kosher_no: "Not kosher", kosher_passover: "Kosher for Passover",
+  sort: "Sort", sort_default: "Recommended", "sort_name": "Name", "sort_price-asc": "Price: low to high", "sort_price-desc": "Price: high to low",
+  noResultsTitle: "No products found", noResultsBody: "Try another word or remove some filters.",
+  noPrice: "Price on request", listPrice: "List price", perUnit: "per unit", barcode: "Barcode", sku: "SKU", size: "Size", noImage: "No image",
+  addToFavorites: "Add to favorites", removeFromFavorites: "Remove from favorites", unit_l: "L", unit_g: "g", unit_kg: "kg",
+  spec_kind: "Type", spec_sweetness: "Sweetness", spec_vintage: "Vintage", spec_grapes: "Grapes", spec_abv: "Alcohol", spec_age: "Age", spec_cask: "Cask", spec_region: "Region", spec_beerStyle: "Style",
+  addToCart: "Add to cart", add: "Add", addCase: "Case ({n})", addCaseLabel: "Add a case of {n} units", caseOf: "Case of {n}", quantity: "Quantity", increase: "Add one", decrease: "Remove one", remove: "Remove",
+  cases: "{n} cases", casesAndUnits: "{n} cases + {rest} units", units: "{n} units", lines: "{n} items",
+  cartEmptyTitle: "Your cart is empty", cartEmptyBody: "Add products from the catalog, by the unit or by the case.", browse: "Browse products",
+  productGone: "No longer in the catalog; it won't be included in the order", addedToCart: "Added to cart", removedFromCart: "{name} removed from the cart", undo: "Undo",
+  deliveryDetails: "Delivery details", contactName: "Contact person", phone: "Phone", address: "Delivery address", orderNotes: "Order notes", orderNotesHint: "For example, receiving hours",
+  total: "Total", totalNote: "At list prices. AGAT&D confirms the final price.", unpricedNote: "Excludes {n} items without a price.",
+  placeOrder: "Place order", placing: "Placing your order…", tooManyLines: "An order can have up to {n} items.",
+  favoritesEmptyTitle: "No favorites yet", favoritesEmptyBody: "Tap the heart on a product to keep it here for quick ordering.",
+  status_pending: "Received", status_processing: "In progress", status_shipped: "On the way", status_completed: "Completed", status_cancelled: "Cancelled",
+  action_processing: "Start processing", action_shipped: "Mark as on the way", action_completed: "Mark as completed", action_cancelled: "Cancel order", action_reopen: "Reopen",
+  openOrders: "Open", closedOrders: "Closed", orderNo: "Order {n}", myOrders: "My orders", orderQueue: "Order queue",
+  searchOrders: "Customer or order number", ordersEmptyTitle: "No orders yet", ordersEmptyBody: "Your first order will appear here, tracked all the way to delivery.",
+  queueEmptyTitle: "No open orders", queueEmptyBody: "New orders appear here as soon as they are placed.", closedEmptyTitle: "No closed orders", noMatchTitle: "No orders match your search", noMatchBody: "Try another name or number.",
+  orderPlacedTitle: "Order placed", orderPlacedBody: "Updates will appear here as we process it.", items: "Items", customer: "Customer", date: "Date", status: "Status",
+  reorder: "Order again", reordered: "{n} items added to your cart", reorderSkipped: "{n} items are no longer in the catalog", cancelOrderTitle: "Cancel this order?", cancelOrderBody: "It will be marked as cancelled and stay in the history.", keepOrder: "Keep order",
+  statusUpdated: "Status updated: {status}", orderChanged: "This order was updated in the meantime. Now showing the latest.", newOrder: "New order from {name}",
+  exportCsv: "Export to Excel", print: "Print", staffNote: "Note to customer", staffNoteHint: "The customer can see this note", documents: "Documents", addDocument: "Attach document", noDocuments: "No documents attached.", documentHint: "PDF or image, up to 4MB",
+  fileTooBig: "The file is larger than 4MB.", fileTypeInvalid: "Attach a PDF or an image.", uploading: "Uploading…", priceChanged: "Today's list price: {price}", priceChangedSummary: "{n} prices differ from today's price list.",
+  contactUs: "Your contact", assignedTo: "Handled by", unassigned: "Unassigned", history: "Order progress", byline: "{name}", qty: "Qty", unitPrice: "Unit price", lineTotal: "Line total", pieces: "units",
+  addPerson: "Add person", role: "Role", role_admin: "Admin", role_agent: "Worker", role_client: "Customer", tab_client: "Customers", tab_agent: "Workers", tab_admin: "Admins",
+  roleHint_admin: "Full access: orders, people and images.", roleHint_agent: "Processes the orders of the customers assigned to them.", roleHint_client: "Orders from the catalog and tracks their orders.",
+  fullName: "Full name", businessName: "Business name", taxId: "Company / tax ID", worker: "Assigned worker", create: "Create account", searchPeople: "Name, email or phone",
+  emailExists: "An account with this email already exists.", createdTitle: "Account created", createdBody: "Send these details now. The password won't be shown again.", sendWhatsapp: "Send on WhatsApp", copyInvite: "Copy invite", done: "Done",
+  sendReset: "Email a link to set a password", resetSentTo: "Link sent to {email}", deactivate: "Deactivate account", activate: "Activate account", inactive: "Inactive", deactivateTitle: "Deactivate {name}?", deactivateBody: "Access is blocked immediately. Orders and history are kept, and you can reactivate later.",
+  thisIsYou: "This is your account", noPeopleMatch: "Nobody matches your search", peopleEmptyTitle: "Nobody here yet", peopleEmptyBody: "Create an account and send the sign-in details.", customersEmptyTitle: "No customers assigned", customersEmptyBody: "An admin can assign customers to you.",
+  inviteMessage: "Hello {name},\nYour AGAT&D ordering account is ready.\n\nSign in: {url}\nEmail: {email}\nInitial password: {password}\n\nWe recommend changing the password on the Account page after you sign in.",
+  call: "Call", whatsapp: "WhatsApp",
+  imagesTitle: "Product images", imagesBody: "Choose an image for a product, or upload several files at once, each named with its barcode.", uploadMany: "Upload files", missingOnly: "Missing only", imageSaved: "Image saved", imagesUploaded: "{n} images saved", imagesUnmatched: "{n} files don't match any barcode", imagesFailed: "{n} files failed to upload", replaceImage: "Replace image", addImage: "Add image", allHaveImages: "Every product has an image",
+  myDetails: "My details", changePassword: "Change password", currentPassword: "Current password", newPassword: "New password", passwordHint: "At least 8 characters", passwordChanged: "Password changed", wrongPassword: "The current password is wrong",
+};
+
+export const dictionaries: Record<Lang, Record<Key, string>> = { he, en };
+
+export const translate = (lang: Lang, key: Key, vars: Record<string, string | number> = {}) =>
+  dictionaries[lang][key].replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));
