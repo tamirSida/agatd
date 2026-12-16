@@ -134,7 +134,8 @@ function People({ user }: { user: Person }) {
 
   return (
     <>
-      <PageHeader title={t("people")}><Button onClick={() => setEditing("new")}><UserPlus className="size-4" aria-hidden />{t("addPerson")}</Button></PageHeader>
+      {/* Needs the full list, to tell an existing person from a leftover sign-in. */}
+      <PageHeader title={t("people")}><Button disabled={people.status !== "ready" || !people.synced} onClick={() => setEditing("new")}><UserPlus className="size-4" aria-hidden />{t("addPerson")}</Button></PageHeader>
       <div className="mb-4 grid gap-3 lg:grid-cols-[1fr_20rem]">
         <Pills label={t("role")} value={role} onChange={setRole} options={ROLES.map((r) => ({ value: r, label: t(`tab_${r}`), count: people.data.filter((p) => p.role === r).length }))} />
         <SearchField label={t("searchPeople")} value={search} onChange={setSearch} />

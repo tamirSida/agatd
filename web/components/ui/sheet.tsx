@@ -12,7 +12,7 @@ const overlay = "fixed inset-0 z-40 bg-ink/45 animate-fade";
 function useReturnFocus() {
   const opener = useRef<Element | null>(null);
   return {
-    onOpenAutoFocus: () => { opener.current = document.activeElement; },
+    onOpenAutoFocus: () => { opener.current = document.activeElement === document.body ? null : document.activeElement; },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
       const target = opener.current?.isConnected ? opener.current : document.getElementById("main");

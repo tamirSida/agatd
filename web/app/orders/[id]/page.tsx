@@ -11,7 +11,8 @@ import { CaseNote, Price, ProductImage } from "@/components/product";
 import { Button, buttonClass, IconButton } from "@/components/ui/button";
 import { SelectField, TextArea } from "@/components/ui/field";
 import { Card, ErrorMessage, SkeletonList } from "@/components/ui/states";
-import { db } from "@/lib/firebase";
+import { usePageTitle } from "@/lib/dom";
+import { db, uploadErrorKey } from "@/lib/firebase";
 import { useFormat, useT } from "@/lib/lang";
 import { shrinkImage } from "@/lib/image-actions";
 import { DOCUMENT_TYPES, MAX_UPLOAD_BYTES } from "@/lib/documents";
@@ -87,7 +88,7 @@ function Documents({ order, staff }: { order: Order; staff: boolean }) {
     // Phone photos are often over the limit; 2400px keeps a delivery note readable.
     const upload = file.type.startsWith("image/") && file.size > 1_500_000 ? await shrinkImage(file, 2400).catch(() => file) : file;
     if (upload.size > MAX_UPLOAD_BYTES) { setBusy(false); return toast.error(t("fileTooBig")); }
-    await attachDocument(order, upload, file.name).then(() => toast.success(t("saved")), () => toast.error(t("actionFailed")));
+    await attachDocument(order, upload, file.name).then(() => toast.success(t("saved")), (error) => toast.error(t(uploadErrorKey(error))));
     setBusy(false);
   };
   if (!staff && !order.documents.length) return null;
@@ -116,13 +117,15 @@ function StaffNote({ order }: { order: Order }) {
   const t = useT();
   const [draft, setDraft] = useState(order.staffNote);
   const [busy, setBusy] = useState(false);
+  const [theirs, setTheirs] = useState<string | null>(null);
   const saved = useRef(order.staffNote);
   // A colleague's note appears here, but never replaces what this person is typing.
   useEffect(() => {
     const before = saved.current;
     saved.current = order.staffNote;
-    setDraft((d) => (d === before ? order.staffNote : d));
-  }, [order.staffNote]);
+    if (draft === before || draft.trim() === order.staffNote) { setDraft(order.staffNote); setTheirs(null); }
+    else if (before !== order.staffNote) setTheirs(order.staffNote);
+  }, [order.staffNote]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setBusy(true);
     await saveStaffNote(order, draft).then(() => toast.success(t("saved")), () => toast.error(t("actionFailed")));
@@ -131,6 +134,7 @@ function StaffNote({ order }: { order: Order }) {
   return (
     <Card className="no-print grid gap-3">
       <TextArea label={t("staffNote")} hint={t("staffNoteHint")} maxLength={2000} value={draft} onChange={(e) => setDraft(e.target.value)} />
+      {theirs !== null && <p role="alert" className="rounded-xl bg-amber-100 px-3 py-2 text-sm whitespace-pre-line text-amber-900">{t("noteChanged")} <bdi className="font-medium">{theirs || "–"}</bdi></p>}
       <Button variant="secondary" busy={busy} disabled={draft.trim() === order.staffNote} onClick={save}>{t("save")}</Button>
     </Card>
   );
@@ -139,7 +143,7 @@ function StaffNote({ order }: { order: Order }) {
 /** Lets an admin hand the order to a colleague. */
 function Assign({ order }: { order: Order }) {
   const t = useT();
-  const people = useStaff();
+  const people = useStaff(true);
   const workers = people.data.filter((p) => p.active || p.id === order.agentId);
   return (
     <Card className="no-print">
@@ -166,6 +170,8 @@ function OrderDetails({ order, user }: { order: Order; user: Person }) {
   const { cart, client, updateCart } = useSession();
   const reordering = useRef(false);
   const { byId } = useCatalog();
+  const [listUrl, setListUrl] = useState("/orders");
+  useEffect(() => setListUrl(sessionStorage.getItem("orders-list") ?? "/orders"), []);
   const [placed, setPlaced] = useState(false);
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("placed")) return;
@@ -175,6 +181,7 @@ function OrderDetails({ order, user }: { order: Order; user: Person }) {
   const staff = user.role !== "client";
   const number = orderNumber(order.id);
   const title = t("orderNo", { n: number });
+  usePageTitle(title);
 
   const reorder = () => {
     if (!cart || reordering.current) return;
@@ -204,7 +211,7 @@ function OrderDetails({ order, user }: { order: Order; user: Person }) {
       )}
       <header className="mb-5 grid gap-4">
         <div className="flex items-start gap-1">
-          <Link href="/orders" aria-label={t("back")} className="no-print -ms-2 grid size-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-brand-soft hover:text-brand"><ArrowRight className="size-5 ltr:-scale-x-100" /></Link>
+          <Link href={listUrl} aria-label={t("back")} className="no-print -ms-2 grid size-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-brand-soft hover:text-brand"><ArrowRight className="size-5 ltr:-scale-x-100" /></Link>
           <div className="min-w-0 flex-1 pt-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-2xl font-bold"><bdi>{staff ? order.customer : title}</bdi></h1><StatusBadge status={order.status} /></div>
             <p className="text-muted">{staff && <><bdi>{title}</bdi> · </>}<bdi>{dateTime(order.createdAt)}</bdi></p>

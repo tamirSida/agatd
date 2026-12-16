@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import sharp from "sharp";
 import { MAX_UPLOAD_BYTES } from "@/lib/documents";
 import { IMAGES_TAG } from "@/lib/server/catalog";
+import { storageFailed } from "@/lib/server/storage";
 import { getCaller } from "@/lib/server/firestore";
 
 /** Stores a product image as WebP. The admin's page then records its URL in catalog/images. */
@@ -15,7 +16,8 @@ export async function POST(request: Request) {
   if (!bytes.byteLength || bytes.byteLength > MAX_UPLOAD_BYTES) return new Response(null, { status: 413 });
   const image = await sharp(bytes).rotate().resize(800, 800, { fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer().catch(() => null);
   if (!image) return new Response(null, { status: 415 });
-  const blob = await put(`products/${id}.webp`, image, { access: "private", addRandomSuffix: true, contentType: "image/webp" });
+  const blob = await put(`products/${id}.webp`, image, { access: "private", addRandomSuffix: true, contentType: "image/webp" }).catch(storageFailed);
+  if (!blob) return new Response(null, { status: 503 });
   return Response.json({ url: `/api/images/${blob.pathname}` });
 }
 

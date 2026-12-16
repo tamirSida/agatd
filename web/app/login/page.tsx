@@ -73,6 +73,7 @@ export default function LoginPage() {
           <TextField label={t("email")} type="email" dir="ltr" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           <TextField label={t("password")} type={visible ? "text" : "password"} dir="ltr" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
             end={<IconButton label={t(visible ? "hidePassword" : "showPassword")} onClick={() => setVisible(!visible)}>{visible ? <EyeOff className="size-5" /> : <Eye className="size-5" />}</IconButton>} />
+          {status === "error" && <p role="alert" className="text-danger">{t("networkError")}</p>}
           <p role={notice?.error ? "alert" : "status"} className={notice?.error ? "text-danger empty:hidden" : "text-muted empty:hidden"}>{notice && t(notice.key)}</p>
           <Button type="submit" size="lg" busy={busy || status === "loading"}>{t("signIn")}</Button>
           <Button variant="ghost" onClick={forgot} disabled={busy}>{t("forgotPassword")}</Button>

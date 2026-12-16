@@ -1,6 +1,7 @@
 "use client";
 import { ClipboardList, SearchX } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Guard } from "@/components/guard";
 import { OrderRow } from "@/components/order";
@@ -11,15 +12,14 @@ import { normalizeText } from "@/lib/catalog";
 import { useT } from "@/lib/lang";
 import { orderNumber } from "@/lib/orders";
 import { CLOSED, OPEN, ORDER_STATUSES, type OrderStatus, type Person } from "@/lib/types";
-import { useOrders } from "@/lib/use-live";
+import { useOrders, useStaff } from "@/lib/use-live";
 
 const PAGE = { open: 200, closed: 50, mine: 20 };
 const ALL: OrderStatus[] = [...ORDER_STATUSES];
 type Tab = "open" | "closed" | OrderStatus;
 const TABS: Tab[] = ["open", ...OPEN, "closed"];
 
-const readUrl = () => {
-  const params = new URLSearchParams(window.location.search);
+const readParams = (params: URLSearchParams) => {
   const tab = params.get("tab") as Tab;
   return { tab: TABS.includes(tab) ? tab : ("open" as Tab), search: params.get("q") ?? "" };
 };
@@ -27,18 +27,30 @@ const readUrl = () => {
 function Orders({ user }: { user: Person }) {
   const t = useT();
   const staff = user.role !== "client";
-  // In the URL, so coming back from an order returns to the same list.
-  const [{ tab, search }, setView] = useState(readUrl);
+  // In the URL, so coming back from an order returns to the same list. Read from the router: while a link is being
+  // followed, window.location is still the previous page.
+  const params = useSearchParams();
+  const [{ tab, search }, setView] = useState(() => readParams(new URLSearchParams(params)));
   const [maxOpen, setMaxOpen] = useState(PAGE.open);
   const [maxClosed, setMaxClosed] = useState(staff ? PAGE.closed : PAGE.mine);
   useEffect(() => {
     const params = new URLSearchParams({ ...(tab !== "open" && { tab }), ...(search && { q: search }) });
-    window.history.replaceState(null, "", params.size ? `?${params}` : window.location.pathname);
+    const url = params.size ? `/orders?${params}` : "/orders";
+    window.history.replaceState(null, "", url);
+    sessionStorage.setItem("orders-list", url); // for the back arrow on an order
   }, [tab, search]);
 
   const open = useOrders(staff ? user : null, OPEN, maxOpen);
   const closed = useOrders(staff && tab === "closed" ? user : null, CLOSED, maxClosed);
   const mine = useOrders(staff ? null : user, ALL, maxClosed);
+
+  const colleagues = useStaff(user.role === "admin");
+  /** For admins: why no worker sees this order, if so. */
+  const unattended = (agentId: string | null) => {
+    if (user.role !== "admin" || (agentId && !colleagues.synced)) return undefined;
+    const worker = colleagues.data.find((p) => p.id === agentId);
+    return !worker ? t("unassigned") : worker.active ? undefined : t("inactiveName", { name: worker.name });
+  };
 
   const source = !staff ? mine : tab === "closed" ? closed : open;
   const max = source === open ? maxOpen : maxClosed;
@@ -67,7 +79,7 @@ function Orders({ user }: { user: Person }) {
       )}
       {source.status === "error" ? <ErrorMessage onRetry={source.retry} />
         : source.status === "loading" ? <SkeletonList />
-        : orders.length ? <><ul className="grid gap-3">{orders.map((o) => <OrderRow key={o.id} order={o} user={user} />)}</ul>{more && <div className="mt-5 text-center">{more}</div>}</>
+        : orders.length ? <><ul className="grid gap-3">{orders.map((o) => <OrderRow key={o.id} order={o} user={user} warning={unattended(o.agentId)} />)}</ul>{more && <div className="mt-5 text-center">{more}</div>}</>
         : words ? (
           <Message icon={SearchX} title={t("noMatchTitle")} body={capped ? t("searchedLatest", { n: source.data.length }) : t("noMatchBody")}>
             {more}{tab !== "closed" && <Button onClick={() => setView({ tab: "closed", search })}>{t("searchClosed")}</Button>}

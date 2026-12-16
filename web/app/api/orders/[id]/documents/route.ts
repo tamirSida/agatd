@@ -1,5 +1,6 @@
 import { get, put } from "@vercel/blob";
 import { DOCUMENT_TYPES, MAX_UPLOAD_BYTES } from "@/lib/documents";
+import { storageFailed } from "@/lib/server/storage";
 import { getCaller, getDocument } from "@/lib/server/firestore";
 
 type Context = { params: Promise<{ id: string }> };
@@ -20,7 +21,8 @@ export async function POST(request: Request, context: Context) {
   if (!extension) return new Response(null, { status: 415 });
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength || bytes.byteLength > MAX_UPLOAD_BYTES) return new Response(null, { status: 413 });
-  const blob = await put(`orders/${access.id}/document.${extension}`, Buffer.from(bytes), { access: "private", addRandomSuffix: true, contentType: type });
+  const blob = await put(`orders/${access.id}/document.${extension}`, Buffer.from(bytes), { access: "private", addRandomSuffix: true, contentType: type }).catch(storageFailed);
+  if (!blob) return new Response(null, { status: 503 });
   return Response.json({ pathname: blob.pathname });
 }
 

@@ -4,6 +4,7 @@ import { Heart, Minus, Package, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { recoverFocus } from "@/lib/dom";
 import type { Key } from "@/lib/i18n";
 import { useFormat, useT } from "@/lib/lang";
 import { clampQuantity, formatQuantity, itemId, MAX_QUANTITY } from "@/lib/orders";
@@ -51,6 +52,7 @@ export function Stepper({ product, quantity }: { product: Product; quantity: num
 
   const remove = () => {
     setQuantity(product, 0);
+    recoverFocus();
     toast(t("removedFromCart", { name: product.name }), { action: { label: t("undo"), onClick: () => setQuantity(product, quantity) } });
   };
   // Saved while typing, so the next tap always sees the typed quantity. An empty or zero field waits until it is left.
@@ -59,14 +61,20 @@ export function Stepper({ product, quantity }: { product: Product; quantity: num
     const next = clampQuantity(Number(text));
     if (next > 0 && next !== quantity) setQuantity(product, next);
   };
-  const leave = () => (draft !== "" && Number(draft) === 0 ? remove() : setDraft(String(quantity)));
+  // Erasing "12" passes through "1"; leaving the field empty means "never mind", so the original comes back.
+  const original = useRef(quantity);
+  const leave = () => {
+    if (draft === "") { setQuantity(product, original.current); setDraft(String(original.current)); }
+    else if (Number(draft) === 0) remove();
+    else setDraft(String(quantity));
+  };
   return (
     <div role="group" aria-label={`${t("quantity")}: ${product.name}`} className="flex h-11 items-center rounded-xl border border-brand bg-white">
       <IconButton label={quantity === 1 ? t("remove") : t("decrease")} onClick={() => (quantity <= 1 ? remove() : addQuantity(product, -1))} className="size-10.5 text-brand">
         {quantity === 1 ? <Trash2 className="size-4" /> : <Minus className="size-4" />}
       </IconButton>
       <input value={draft} inputMode="numeric" aria-label={t("quantity")} maxLength={String(MAX_QUANTITY).length}
-        onChange={(e) => type(e.target.value.replace(/\D/g, ""))} onBlur={leave} onFocus={(e) => e.target.select()}
+        onChange={(e) => type(e.target.value.replace(/\D/g, ""))} onBlur={leave} onFocus={(e) => { original.current = quantity; e.target.select(); }}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.select(); } }}
         className="tabular h-full w-full min-w-0 flex-1 bg-transparent text-center text-base font-bold outline-offset-0" />
       <IconButton label={t("increase")} disabled={quantity >= MAX_QUANTITY} onClick={() => addQuantity(product, 1)} data-focus-after-change className="size-10.5 text-brand"><Plus className="size-4" /></IconButton>
@@ -91,7 +99,7 @@ export function AddToCart({ product }: { product: Product }) {
   if (user && user.role !== "client") return null;
 
   const loading = status === "loading" || (status === "ready" && !cart);
-  const add = (n: number) => (user ? addQuantity(product, n) : router.push(`/login?order=1&next=${encodeURIComponent(window.location.pathname + window.location.search)}`));
+  const add = (n: number) => (user ? addQuantity(product, n) : status === "error" ? toast.error(t("networkError")) : router.push(`/login?order=1&next=${encodeURIComponent(window.location.pathname + window.location.search)}`));
 
   return (
     <div ref={root} onClickCapture={() => { used.current = true; }} className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">

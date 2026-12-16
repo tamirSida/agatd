@@ -25,11 +25,12 @@ function usePendingOrders() {
   const orders = useOrders(isStaff ? user : null, PENDING, 100);
   const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (orders.status !== "ready") { seen.current = null; return; }
+    if (!user) seen.current = null;
+    if (!orders.synced) return;
     const known = seen.current;
     if (known) for (const o of orders.data) if (!known.has(o.id)) toast.info(t("newOrder", { name: o.customer }), { duration: 15_000, action: { label: t("openOrder"), onClick: () => router.push(`/orders/${o.id}`) } });
     seen.current = new Set([...(known ?? []), ...orders.data.map((o) => o.id)]);
-  }, [orders]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [orders.data, orders.synced, user]); // eslint-disable-line react-hooks/exhaustive-deps
   return orders.data.length;
 }
 

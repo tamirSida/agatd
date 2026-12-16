@@ -9,6 +9,8 @@ import { SearchField } from "@/components/ui/field";
 import { ErrorMessage, Message, PageHeader, Pills, SkeletonList } from "@/components/ui/states";
 import { applyFilters, NO_FILTERS } from "@/lib/catalog";
 import { refreshCatalog, uploadProductImage } from "@/lib/image-actions";
+import { uploadErrorKey } from "@/lib/firebase";
+import type { Key } from "@/lib/i18n";
 import { useT } from "@/lib/lang";
 import type { Product } from "@/lib/types";
 import { useCatalog } from "@/lib/use-catalog";
@@ -33,6 +35,7 @@ function Images() {
   const upload = async (jobs: { product: Product; file: File }[]) => {
     let saved = 0;
     const failed: string[] = [];
+    let reason: Key = "actionFailed";
     setProgress({ done: 0, of: jobs.length });
     for (const [i, { product, file }] of jobs.entries()) {
       try {
@@ -43,6 +46,7 @@ function Images() {
       } catch (error) {
         console.error(error);
         failed.push(file.name);
+        reason = uploadErrorKey(error);
       }
       setProgress({ done: i + 1, of: jobs.length });
     }
@@ -51,7 +55,7 @@ function Images() {
       toast.success(jobs.length === 1 ? t("imageSaved") : t("imagesUploaded", { n: saved }));
       refreshCatalog().catch(console.error);
     }
-    if (failed.length) toast.error(t("imagesFailed", { n: failed.length }), { description: failed.join(", "), duration: 15_000 });
+    if (failed.length) toast.error(t("imagesFailed", { n: failed.length }), { description: `${t(reason)} ${failed.join(", ")}`, duration: 15_000 });
   };
   const uploadMany = (files: File[]) => {
     // Ids last: when two products share a barcode, the photo belongs to the one whose id it is.

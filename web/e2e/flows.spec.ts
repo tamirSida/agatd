@@ -153,6 +153,56 @@ test("undo restores one line only, and delivery edits survive a trip to the cata
   await expect(page.getByLabel("כתובת אספקה")).toHaveValue("הדקל 9, חיפה");
 });
 
+test("checkout follows the profile, except for what was changed in the cart", async ({ page }) => {
+  await start(page, "shop@test.co", "/?q=5021349701019");
+  await page.getByRole("button", { name: /^הוספה לעגלה/ }).click();
+  await page.goto("/cart");
+  await page.getByLabel("הערות להזמנה").fill("שער אחורי");
+  await page.goto("/account");
+  await page.getByLabel("כתובת אספקה").fill("הרצל 1, חדרה");
+  await page.getByRole("button", { name: "שמירה" }).click();
+  await expect(page.getByText("נשמר")).toBeVisible();
+  await page.goto("/cart");
+  await expect(page.getByLabel("כתובת אספקה")).toHaveValue("הרצל 1, חדרה");
+  await expect(page.getByLabel("הערות להזמנה")).toHaveValue("שער אחורי");
+});
+
+test("a product without a SKU does not make the cart save in a loop", async ({ page }) => {
+  await start(page, "shop@test.co", "/?q=4602400171403");
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    (window as any).saves = 0;
+    Storage.prototype.setItem = function (key: string, value: string) { if (key === "fake-firestore") (window as any).saves++; save.call(this, key, value); };
+  });
+  await page.getByRole("button", { name: /^הוספה לעגלה/ }).first().click();
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as any).saves)).toBe(1);
+});
+
+test("erasing a quantity and leaving the field keeps the original", async ({ page }) => {
+  await start(page, "shop@test.co", "/?q=5021349701019");
+  await page.getByRole("button", { name: /^הוספה לעגלה/ }).click();
+  const field = page.getByRole("textbox", { name: "כמות" });
+  await field.fill("12");
+  await field.blur();
+  await field.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await field.blur();
+  await expect(field).toHaveValue("12");
+});
+
+test("back after tapping the catalog link restores the filtered list", async ({ page }) => {
+  await start(page, "shop@test.co", "/?type=whiskey&q=טומינטול");
+  await expect(page.getByRole("searchbox")).toHaveValue("טומינטול");
+  await page.getByRole("link", { name: "קטלוג" }).filter({ visible: true }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+  await page.waitForTimeout(500);
+  await page.goBack();
+  await expect(page.getByRole("searchbox")).toHaveValue("טומינטול");
+});
+
 test("undo works inside the product sheet, and closing it returns focus", async ({ page }) => {
   await start(page, "shop@test.co", "/?q=5021349701019");
   const card = page.getByRole("button", { name: /^ויסקי טומינטול 10 שנה/ });
@@ -186,4 +236,26 @@ test("the queue pages past 200 orders and never claims a hidden order doesn't ex
   await page.waitForURL(/bulk229/);
   await page.goBack();
   await expect(page.getByRole("searchbox")).toHaveValue("לקוח 229");
+  await page.getByRole("button", { name: "הצגת עוד" }).click();
+  await page.getByRole("link", { name: "לקוח 229" }).click();
+  await page.waitForURL(/bulk229/);
+  await page.getByRole("link", { name: "חזרה" }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("לקוח 229");
+});
+
+test("without a connection, people are told so instead of being called deactivated or signed out", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => localStorage.setItem("fake-unreachable", "1"));
+  await page.goto("/login");
+  await page.getByLabel("אימייל").fill("shop@test.co");
+  await page.getByLabel("סיסמה", { exact: true }).fill("password");
+  await page.getByRole("button", { name: "כניסה" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "אין חיבור לשרת" })).toBeVisible();
+  await page.goto("/orders");
+  await expect(page.getByText("משהו השתבש")).toBeVisible();
+  await expect(page.getByText("אין גישה לחשבון")).toBeHidden();
+  await page.goto("/?q=5021349701019");
+  await page.getByRole("button", { name: /^הוספה לעגלה/ }).click();
+  await expect(page.getByText("אין חיבור לשרת")).toBeVisible();
+  await expect(page).toHaveURL(/q=/);
 });

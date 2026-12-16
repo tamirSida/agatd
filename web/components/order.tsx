@@ -4,6 +4,7 @@ import { Check, CircleCheck, ClipboardList, PackageOpen, Truck, X, type LucideIc
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { recoverFocus } from "@/lib/dom";
 import type { Key } from "@/lib/i18n";
 import { useFormat, useT } from "@/lib/lang";
 import { changeStatus, OrderChangedError } from "@/lib/order-actions";
@@ -94,6 +95,7 @@ export function StatusActions({ order, user, only, size }: { order: Order; user:
       toast.error(t(error instanceof OrderChangedError ? "orderChanged" : "actionFailed"));
     }
     setBusy(false);
+    recoverFocus();
   };
   return (
     <>
@@ -112,7 +114,7 @@ export function StatusActions({ order, user, only, size }: { order: Order; user:
 /** An order where nothing has a list price has no meaningful total. */
 export const OrderTotal = ({ order, className }: { order: Order; className?: string }) => <Price value={order.total || null} className={className} />;
 
-export function OrderRow({ order, user }: { order: Order; user: Person }) {
+export function OrderRow({ order, user, warning }: { order: Order; user: Person; warning?: string }) {
   const t = useT();
   const { dateTime } = useFormat();
   const staff = user.role !== "client";
@@ -123,7 +125,7 @@ export function OrderRow({ order, user }: { order: Order; user: Person }) {
         <Link href={`/orders/${order.id}`} className="block text-base font-bold after:absolute after:inset-0 after:rounded-2xl">
           <bdi className="block w-fit max-w-full truncate">{staff ? order.customer : t("orderNo", { n: orderNumber(order.id) })}</bdi>
         </Link>
-        <p className="text-sm text-muted">{staff && <><bdi className="tabular">{orderNumber(order.id)}</bdi> · </>}<bdi>{dateTime(order.createdAt)}</bdi> · {t("lines", { n: order.items.length })}{user.role === "admin" && !order.agentId && <> · <span className="font-medium text-amber-900">{t("unassigned")}</span></>}</p>
+        <p className="text-sm text-muted">{staff && <><bdi className="tabular">{orderNumber(order.id)}</bdi> · </>}<bdi>{dateTime(order.createdAt)}</bdi> · {t("lines", { n: order.items.length })}{warning && <> · <bdi className="font-medium text-amber-900">{warning}</bdi></>}</p>
       </div>
       <div className="flex items-center justify-between gap-3 sm:contents">
         <StatusBadge status={order.status} />

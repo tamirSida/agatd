@@ -2,7 +2,7 @@
 import { ShoppingCart, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Guard } from "@/components/guard";
 import { CaseNote, Price, ProductImage, Stepper } from "@/components/product";
@@ -19,15 +19,17 @@ import { useSession } from "@/lib/session";
 import type { ClientProfile, Person, StoredItem } from "@/lib/types";
 import { useCatalog } from "@/lib/use-catalog";
 
-/** Delivery details and notes survive going back to the catalog for one more product. */
-function useCheckoutDraft(initial: { contactName: string; phone: string; address: string; notes: string }) {
-  const [draft, setDraft] = useState(() => ({ ...initial, ...JSON.parse(sessionStorage.getItem("checkout") ?? "{}") }));
-  const set = (change: Partial<typeof initial>) => {
-    const next = { ...draft, ...change };
-    setDraft(next);
+type Checkout = { contactName: string; phone: string; address: string; notes: string };
+
+/** What the customer changed here survives a trip to the catalog. Everything else keeps following their profile. */
+function useCheckoutDraft(profile: Checkout) {
+  const [edits, setEdits] = useState<Partial<Checkout>>(() => JSON.parse(sessionStorage.getItem("checkout") ?? "{}"));
+  const edit = (change: Partial<Checkout>) => {
+    const next = { ...edits, ...change };
+    setEdits(next);
     sessionStorage.setItem("checkout", JSON.stringify(next));
   };
-  return [draft, set] as const;
+  return [{ ...profile, ...edits }, edit] as const;
 }
 
 function Cart({ user, client, cart }: { user: Person; client: ClientProfile; cart: StoredItem[] }) {
@@ -37,7 +39,6 @@ function Cart({ user, client, cart }: { user: Person; client: ClientProfile; car
   const online = useOnline();
   const { updateCart } = useSession();
   const [draft, setDraft] = useCheckoutDraft({ contactName: client.contactName, phone: client.phone || user.phone, address: client.address, notes: "" });
-  const undoToasts = useRef<(string | number)[]>([]);
   const [placing, setPlacing] = useState(false);
   const [checked, setChecked] = useState(false);
   const lines = useMemo(() => resolveCart(cart, byId), [cart, byId]);
@@ -53,7 +54,7 @@ function Cart({ user, client, cart }: { user: Person; client: ClientProfile; car
     // Offline, Firestore would wait silently and the order would be lost if the page is closed.
     if (!navigator.onLine) return void toast.error(t("networkError"));
     setPlacing(true);
-    undoToasts.current.forEach((id) => toast.dismiss(id));
+    toast.dismiss(); // an "undo" still on screen must not refill the cart after ordering
     try {
       const id = await placeOrder(user, client, lines, { contactName: draft.contactName.trim(), phone: draft.phone.trim(), address: draft.address.trim() }, draft.notes);
       sessionStorage.removeItem("checkout");
@@ -76,10 +77,10 @@ function Cart({ user, client, cart }: { user: Person; client: ClientProfile; car
     announce(message);
     document.getElementById("main")?.focus({ preventScroll: true });
     // Puts back this line only, into whatever the cart holds by then.
-    undoToasts.current.push(toast(message, { action: { label: t("undo"), onClick: () => updateCart((c) => (c.some((i) => itemId(i) === line.productId) ? c : c.toSpliced(index, 0, raw))) } }));
+    toast(message, { action: { label: t("undo"), onClick: () => updateCart((c) => (c.some((i) => itemId(i) === line.productId) ? c : c.toSpliced(index, 0, raw))) } });
   };
-  const total = <Price value={totals.amount || null} className={totals.amount ? "text-2xl" : ""} />;
-  const submitButton = <Button type="submit" size="lg" disabled={!totals.units || tooMany || !online}>{t("placeOrder")}</Button>;
+  const total = <Price value={totals.amount || null} className={totals.amount ? "text-xl sm:text-2xl" : ""} />;
+  const submitButton = <Button type="submit" size="lg" className="max-sm:px-4" disabled={!totals.units || tooMany || !online}>{t("placeOrder")}</Button>;
 
   return (
     <form onSubmit={submit} noValidate className="grid items-start gap-5 pb-20 lg:grid-cols-[1fr_22rem] lg:pb-0">
@@ -105,8 +106,8 @@ function Cart({ user, client, cart }: { user: Person; client: ClientProfile; car
         ))}
       </ul>
 
-      <div className="grid gap-5">
-        <Card className="grid gap-3 lg:sticky lg:top-20 lg:z-10">
+      <div className="grid gap-5 lg:sticky lg:top-20">
+        <Card className="grid gap-3">
           <div className="flex items-baseline justify-between gap-3">
             <span>{t("total")} <span className="text-sm text-muted">({t("units", { n: totals.units })})</span></span>
             {total}

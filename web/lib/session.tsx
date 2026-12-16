@@ -94,7 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       status, user: status === "ready" ? user : null, client: client?.profile ?? null, cart: client?.cart ?? null, likes,
       isStaff: status === "ready" && user?.role !== "client",
       updateCart, setQuantity, addQuantity, toggleLike,
-      signOut: () => { sessionStorage.removeItem("checkout"); return firebaseSignOut(auth); },
+      signOut: () => { sessionStorage.removeItem("checkout"); sessionStorage.removeItem("orders-list"); return firebaseSignOut(auth); },
     };
   }, [uid, profile, user, client, likes, updateCart, setQuantity, addQuantity, toggleLike]);
 

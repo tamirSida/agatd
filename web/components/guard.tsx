@@ -3,6 +3,7 @@ import { Ban, SearchX } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
+import { usePageTitle } from "@/lib/dom";
 import { useT } from "@/lib/lang";
 import { useSession } from "@/lib/session";
 import type { Person, Role } from "@/lib/types";
@@ -11,6 +12,7 @@ import { ErrorMessage, Message, SkeletonList } from "./ui/states";
 
 export function NotFound() {
   const t = useT();
+  usePageTitle(t("notFoundTitle"));
   return <Message page icon={SearchX} title={t("notFoundTitle")} body={t("notFoundBody")}><Link href="/" className={buttonClass()}>{t("backToCatalog")}</Link></Message>;
 }
 

@@ -63,6 +63,8 @@ function run(q: Query) {
 export function onSnapshot(target: any, _options: object, next: (s: any) => void) {
   let last = "";
   const emit = () => {
+    // As the real SDK does without a connection: a "missing" answer from an empty cache.
+    if (localStorage.getItem("fake-unreachable")) return next({ exists: () => false, empty: true, docs: [], metadata: { fromCache: true } });
     const result = target.filters ? run(target) : snapshot(target);
     const state = JSON.stringify(encode(target.filters ? (result as any).docs.map((d: any) => [d.id, d.data()]) : [(result as any).data()]));
     if (state !== last) { last = state; next(result); }

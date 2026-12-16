@@ -60,10 +60,18 @@ export default function CatalogPage() {
   }, [view, ready]);
   useEffect(() => {
     const reset = () => { setView(DEFAULT_VIEW); setCount(PAGE); window.scrollTo(0, 0); };
+    const back = () => setView(readView());
     window.addEventListener("catalog-home", reset);
-    return () => window.removeEventListener("catalog-home", reset);
+    window.addEventListener("popstate", back);
+    return () => { window.removeEventListener("catalog-home", reset); window.removeEventListener("popstate", back); };
   }, []);
   usePageTitle(t("catalog"));
+
+  // The URL is written shortly after typing stops. Opening a product adds a history entry, so it can't wait: Back must find the search.
+  const latest = useRef(view);
+  useEffect(() => { latest.current = view; }, [view]);
+  const { open } = sheet;
+  const openProduct = useCallback((id: string) => { writeView(latest.current); open(id); }, [open]);
 
   const set = useCallback((change: Partial<View>) => { setView((v) => ({ ...v, ...change })); setCount(PAGE); }, []);
   const deferred = useDeferredValue(view);
@@ -85,7 +93,7 @@ export default function CatalogPage() {
     { key: "country", options: choice("country", options.country) },
     { key: "kosher", options: [{ value: "", label: t("kosher") }, ...(["yes", "passover", "no"] as const).filter((v) => options.kosher.includes(v)).map((v) => ({ value: v, label: t(`kosher_${v}`) }))] },
     { key: "chain", options: choice("chain", options.chain) },
-  ] as const).filter((s) => s.options.length > 1); // whisky has no kosher data, and only staff get chains
+  ] as const).filter((s) => (status === "ready" ? s.options.length > 1 : s.key !== "chain")); // whisky has no kosher data, and only staff get chains
   const sortOptions = SORTS.map((s) => ({ value: s, label: t(`sort_${s}`) }));
   const active = selects.filter((s) => view[s.key]);
   const clear = () => set({ ...NO_FILTERS, type: view.type });
@@ -120,7 +128,7 @@ export default function CatalogPage() {
       {status === "error" ? <ErrorMessage onRetry={() => reload()} />
         : status === "loading" ? <div role="status" aria-label={t("loading")} className={PRODUCT_GRID}>{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="h-80 rounded-2xl" />)}</div>
         : found.length === 0 ? <Message icon={SearchX} title={t("noResultsTitle")} body={t("noResultsBody")}><Button onClick={() => set(NO_FILTERS)}>{t("clearFilters")}</Button></Message>
-        : <ul className={PRODUCT_GRID}>{found.slice(0, count).map((p) => <ProductCard key={p.id} product={p} onOpen={sheet.open} />)}</ul>}
+        : <ul className={PRODUCT_GRID}>{found.slice(0, count).map((p) => <ProductCard key={p.id} product={p} onOpen={openProduct} />)}</ul>}
       {hasMore && <div ref={sentinel} className="grid place-items-center py-8"><Button variant="secondary" onClick={() => setCount((n) => n + PAGE)}>{t("loadMore")}</Button></div>}
 
       <ProductSheet id={sheet.id} onClose={sheet.close} />

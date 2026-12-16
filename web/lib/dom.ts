@@ -10,6 +10,11 @@ export function announce(message: string) {
 /** Moves to the first field with an error, once it has rendered. */
 export const focusFirstError = () => requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
 
+/** When the focused control was just removed, continues from the top of the page content instead of losing the place. */
+export const recoverFocus = () => setTimeout(() => {
+  if (document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+}, 50);
+
 export function usePageTitle(title: string) {
   useEffect(() => { document.title = `${title} · AGAT&D`; }, [title]);
 }
