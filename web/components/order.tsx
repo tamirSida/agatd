@@ -46,7 +46,7 @@ export function Progress({ order }: { order: Order }) {
           <li key={step} aria-current={i === current ? "step" : undefined} className="relative flex gap-3 pb-5 last:pb-0 sm:grid sm:justify-items-center sm:pb-0 sm:text-center">
             {i > 0 && <span aria-hidden className={clsx("absolute start-[1.1875rem] -top-5 h-5 w-0.5 sm:start-[calc(-50%+1.5rem)] sm:top-[1.1875rem] sm:h-0.5 sm:w-[calc(100%-3rem)]", done ? "bg-brand" : "bg-line")} />}
             <span className={clsx("grid size-10 shrink-0 place-items-center rounded-full border-2", i === current ? "border-brand bg-brand text-white" : done ? "border-brand bg-white text-brand" : "border-line bg-white text-muted")}><Icon className="size-5" aria-hidden /></span>
-            <span className="grid content-center">
+            <span className="grid content-center sm:content-start">
               <span className={clsx("font-medium", !done && "text-muted")}>{t(`status_${step}`)}</span>
               {done && at && <span className="text-sm text-muted">{dateTime(at)}</span>}
             </span>

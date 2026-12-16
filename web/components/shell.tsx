@@ -9,7 +9,7 @@ import { useOnline } from "@/lib/dom";
 import type { Key } from "@/lib/i18n";
 import { useLang, useSetLang, useT } from "@/lib/lang";
 import { useSession } from "@/lib/session";
-import type { OrderStatus } from "@/lib/types";
+import type { Order, OrderStatus } from "@/lib/types";
 import { useOrders } from "@/lib/use-live";
 import { buttonClass } from "./ui/button";
 
@@ -23,13 +23,15 @@ function usePendingOrders() {
   const router = useRouter();
   const { user, isStaff } = useSession();
   const orders = useOrders(isStaff ? user : null, PENDING, 100);
-  const seen = useRef<Set<string> | null>(null);
+  // Creation time of the newest order seen so far. The list holds only the newest 100, so an order that is merely new to the list isn't news.
+  const newest = useRef<number | null>(null);
   useEffect(() => {
-    if (!user) seen.current = null;
+    if (!user) newest.current = null;
     if (!orders.synced) return;
-    const known = seen.current;
-    if (known) for (const o of orders.data) if (!known.has(o.id)) toast.info(t("newOrder", { name: o.customer }), { duration: 15_000, action: { label: t("openOrder"), onClick: () => router.push(`/orders/${o.id}`) } });
-    seen.current = new Set([...(known ?? []), ...orders.data.map((o) => o.id)]);
+    const time = (o: Order) => o.createdAt?.getTime() ?? 0;
+    const before = newest.current;
+    if (before !== null) for (const o of orders.data) if (time(o) > before) toast.info(t("newOrder", { name: o.customer }), { duration: 15_000, action: { label: t("openOrder"), onClick: () => router.push(`/orders/${o.id}`) } });
+    newest.current = Math.max(before ?? 0, ...orders.data.map(time));
   }, [orders.data, orders.synced, user]); // eslint-disable-line react-hooks/exhaustive-deps
   return orders.data.length;
 }
@@ -70,7 +72,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const { status } = useSession();
   const items = useNavItems();
   const online = useOnline();
-  const follow = (href: string) => () => { if (href === "/" && pathname === "/") window.dispatchEvent(new Event("catalog-home")); };
+  // Following the link to the page you are on resets its filters.
+  const follow = (href: string) => () => { if (href === pathname) window.dispatchEvent(new Event("page-home")); };
   const isCurrent = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (

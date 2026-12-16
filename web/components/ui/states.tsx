@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import { CircleAlert, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { usePageTitle } from "@/lib/dom";
 import { useT } from "@/lib/lang";
 import { Button } from "./button";
@@ -51,8 +51,15 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
 
 /** Mutually exclusive options shown as a row of pills. */
 export function Pills<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange(v: NoInfer<T>): void; options: { value: NoInfer<T>; label: string; count?: number | string }[] }) {
+  const row = useRef<HTMLDivElement>(null);
+  // On phones the row scrolls; start with the chosen pill in view. Only the row moves, not the page.
+  useEffect(() => {
+    const chosen = row.current?.querySelector("[aria-pressed=true]")?.getBoundingClientRect();
+    const box = row.current?.getBoundingClientRect();
+    if (chosen && box) row.current!.scrollBy({ left: chosen.left + chosen.width / 2 - box.left - box.width / 2 });
+  }, []);
   return (
-    <div role="group" aria-label={label} className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0">
+    <div ref={row} role="group" aria-label={label} className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0">
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}
           className={clsx("inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[15px] font-medium transition-colors", o.value === value ? "border-ink bg-ink text-white" : "border-line bg-white text-ink hover:border-brand/50")}>

@@ -259,3 +259,26 @@ test("without a connection, people are told so instead of being called deactivat
   await expect(page.getByText("אין חיבור לשרת")).toBeVisible();
   await expect(page).toHaveURL(/q=/);
 });
+
+test("orders: only newer orders are announced, the chosen tab is in view, and the menu link resets the list", async ({ page }) => {
+  await start(page);
+  const add = (id: string, name: string, age: number) => page.evaluate(([id, name, age]) => {
+    const data = JSON.parse(localStorage.getItem("fake-firestore")!);
+    data.orders[id] = { ...data.orders.other2order, clientName: name, createdAt: { $ms: Date.now() - age } };
+    localStorage.setItem("fake-firestore", JSON.stringify(data));
+    window.dispatchEvent(new StorageEvent("storage", { key: "fake-firestore" }));
+  }, [id, name, age] as const);
+  await page.goto("/login");
+  await signIn(page, "admin@test.co");
+  await expect(page.getByText("לקוח אחר")).toBeVisible();
+  await page.waitForTimeout(300);
+  await add("older", "הזמנה ישנה", 30 * 86_400_000);
+  await add("newer", "הזמנה טרייה", 0);
+  await expect(page.getByText("הזמנה חדשה מאת הזמנה טרייה")).toBeVisible();
+  await expect(page.getByText("הזמנה חדשה מאת הזמנה ישנה")).toBeHidden();
+  await page.goto("/orders?tab=closed");
+  const closed = page.getByRole("button", { name: "סגורות" });
+  await expect(closed).toBeInViewport({ ratio: 0.9 });
+  await page.getByRole("link", { name: /^הזמנות/ }).filter({ visible: true }).click();
+  await expect(page.getByRole("button", { name: /^פתוחות/ })).toHaveAttribute("aria-pressed", "true");
+});

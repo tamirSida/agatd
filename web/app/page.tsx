@@ -61,9 +61,9 @@ export default function CatalogPage() {
   useEffect(() => {
     const reset = () => { setView(DEFAULT_VIEW); setCount(PAGE); window.scrollTo(0, 0); };
     const back = () => setView(readView());
-    window.addEventListener("catalog-home", reset);
+    window.addEventListener("page-home", reset);
     window.addEventListener("popstate", back);
-    return () => { window.removeEventListener("catalog-home", reset); window.removeEventListener("popstate", back); };
+    return () => { window.removeEventListener("page-home", reset); window.removeEventListener("popstate", back); };
   }, []);
   usePageTitle(t("catalog"));
 

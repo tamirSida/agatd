@@ -40,6 +40,12 @@ function Orders({ user }: { user: Person }) {
     sessionStorage.setItem("orders-list", url); // for the back arrow on an order
   }, [tab, search]);
 
+  useEffect(() => {
+    const reset = () => setView({ tab: "open", search: "" });
+    window.addEventListener("page-home", reset);
+    return () => window.removeEventListener("page-home", reset);
+  }, []);
+
   const open = useOrders(staff ? user : null, OPEN, maxOpen);
   const closed = useOrders(staff && tab === "closed" ? user : null, CLOSED, maxClosed);
   const mine = useOrders(staff ? null : user, ALL, maxClosed);
