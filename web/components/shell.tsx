@@ -48,7 +48,7 @@ function useNavItems(): Item[] {
 }
 
 const Badge = ({ count, className }: { count?: number; className?: string }) =>
-  count ? <span className={clsx("tabular grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-xs font-bold text-white", className)}>{count > 99 ? "99+" : count}</span> : null;
+  count ? <span dir="ltr" className={clsx("tabular grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-xs font-bold text-white", className)}>{count > 99 ? "99+" : count}</span> : null;
 
 export function LanguageButton() {
   const t = useT();

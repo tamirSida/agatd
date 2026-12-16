@@ -37,7 +37,7 @@ const he = {
   productGone: "המוצר כבר לא בקטלוג ולא ייכלל בהזמנה", removedFromCart: "{name} הוסר מהעגלה", undo: "שחזור",
   deliveryDetails: "פרטי אספקה", contactName: "איש קשר", phone: "טלפון", address: "כתובת אספקה", orderNotes: "הערות להזמנה", orderNotesHint: "למשל שעות קבלת סחורה",
   total: "סה״כ", totalNote: "לפי מחירון. המחיר הסופי נקבע מול AGAT&D.", unpricedNote: "לא כולל {n} פריטים ללא מחיר.",
-  placeOrder: "שליחת ההזמנה", placing: "ההזמנה נשלחת…", placingBody: "נא להשאיר את הדף פתוח עד לאישור.", inCart: "{name}: {n} בעגלה", reorderNone: "אף אחד מהמוצרים בהזמנה הזו כבר לא בקטלוג.", tooManyLines: "אפשר לשלוח עד {n} פריטים בהזמנה אחת.",
+  placeOrder: "שליחת ההזמנה", placing: "ההזמנה נשלחת…", placingBody: "נא להשאיר את הדף פתוח עד לאישור.", inCart: "{name}: {n} בעגלה", reorderNone: "המוצרים בהזמנה הזו כבר לא בקטלוג.", tooManyLines: "אפשר לשלוח עד {n} פריטים בהזמנה אחת.",
   // favorites
   favoritesEmptyTitle: "אין עדיין מועדפים", favoritesEmptyBody: "סימון מוצר בלב שומר אותו כאן להזמנה מהירה.",
   // orders

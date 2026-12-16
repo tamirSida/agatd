@@ -47,6 +47,13 @@ describe("cart", () => {
     expect(upgradeCart(upgraded, catalog)).toBe(upgraded);
     expect(setCartQuantity(upgraded, catalog.get("111")!, 1)).toHaveLength(2);
   });
+  it("leaves a current line alone even when the product has no SKU, or the cart would be rewritten forever", () => {
+    const bare = product({ sku: "" });
+    const cart = [toCartItem(bare, 1)];
+    expect(upgradeCart(cart, new Map([[bare.id, bare]]))).toBe(cart);
+    const gone = upgradeCart([{ barcode: "5", name: "נעלם", quantity: 1 }], new Map([[bare.id, bare]]));
+    expect(upgradeCart(gone, new Map([[bare.id, bare]]))).toBe(gone);
+  });
   it("describes whole cases", () => {
     expect(formatQuantity(12, 6)).toEqual({ cases: 2, rest: 0 });
     expect(formatQuantity(13, 6)).toEqual({ cases: 2, rest: 1 });

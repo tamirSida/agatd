@@ -39,7 +39,7 @@ export function upgradeCart(cart: StoredItem[], products: Map<string, Product>):
   let changed = false;
   const next = cart.map((raw) => {
     const product = findProduct(normalizeItem(raw), products);
-    if (product ? raw.productId === product.id && raw.sku : raw.productId) return raw;
+    if (product ? raw.productId === product.id && raw.sku === product.sku : raw.productId) return raw;
     changed = true;
     return product ? { ...toCartItem(product, clampQuantity(Number(raw.quantity))), addedAt: raw.addedAt } : { ...raw, productId: `unknown-${raw.barcode}-${raw.name}` };
   });

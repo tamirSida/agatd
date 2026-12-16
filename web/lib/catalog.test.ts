@@ -49,11 +49,16 @@ describe("food sizes and chains", () => {
   it("trusts the amount in the name over the weight column, which often holds the carton's weight", () => {
     expect(row("עוגיות masini 200 גרם", "3.35").size).toEqual({ value: 200, unit: "g" });
     expect(row("ריבה 1 ק״ג", "6.45").size).toEqual({ value: 1, unit: "kg" });
+    expect(row("בילטונג 60 גר'", "10").size).toEqual({ value: 60, unit: "g" });
+    expect(row("פנינים 130ג", "5.355").size).toEqual({ value: 130, unit: "g" });
+    expect(row("מאפינס 720 גר (12 יח' של 60 גרם)", "1").size).toEqual({ value: 720, unit: "g" });
+    expect(row("חטיף 3 יח' של 55 גרם", "165").size).toEqual({ value: 165, unit: "g" });
+    expect(row(`"חמאה מנות 10 גרם, 2 ק""ג בקרטון"`, "2").size).toEqual({ value: 2, unit: "kg" });
     expect(row("משקה תות 180 מ״ל", "0.18", "6", "משקה").size).toEqual({ value: 0.18, unit: "l" });
   });
   it("marks variable-weight products and never invents a case for them", () => {
     expect(row("גאודה גלגל משקל משתנה", "משתנה", "12")).toMatchObject({ variableWeight: true, packSize: 1, size: null });
-    expect(row("גבינה חצי גלגל", "3.5", "3.5")).toMatchObject({ variableWeight: true, packSize: 1 });
+    expect(row("סלמון פרוס 350 גרם", "350", "0.35")).toMatchObject({ variableWeight: false, packSize: 1, size: { value: 350, unit: "g" } });
     expect(row("גבינה פרוסה", "150")).toMatchObject({ variableWeight: false, packSize: 6 });
   });
   it("joins chains whose headers are spelled differently", () => {

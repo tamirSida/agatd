@@ -57,7 +57,7 @@ export function Pills<T extends string>({ label, value, onChange, options }: { l
         <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}
           className={clsx("inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[15px] font-medium transition-colors", o.value === value ? "border-ink bg-ink text-white" : "border-line bg-white text-ink hover:border-brand/50")}>
           {o.label}
-          {o.count !== undefined && <span className={clsx("tabular text-sm", o.value === value ? "text-white/80" : "text-muted")}>{o.count}</span>}
+          {o.count !== undefined && <span dir="ltr" className={clsx("tabular text-sm", o.value === value ? "text-white/80" : "text-muted")}>{o.count}</span>}
         </button>
       ))}
     </div>

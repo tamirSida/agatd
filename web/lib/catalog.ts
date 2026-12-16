@@ -12,7 +12,7 @@ const COUNTRY_ALIASES: Record<string, string> = { גואטמלה: "גואטמא�
 const LIQUID_FOODS = new Set(["מיץ", "סירופ", "משקה"]);
 
 const chainName = (header: string) => header.replace(/\s+\)/g, ")").replace("(בנוני)", "(בינוני)");
-const isVariableWeight = (name: string, row: Row) => /משתנה|מזדמן/.test(`${name} ${row["משקל"] ?? ""}`) || Number(row["גורם אירוז"]) % 1 > 0;
+const isVariableWeight = (name: string, row: Row) => /משתנה|מזדמן/.test(`${name} ${row["משקל"] ?? ""}`);
 
 const SPEC_COLUMNS: [SpecKey, string[]][] = [
   ["kind", ["סוג"]],
@@ -38,11 +38,12 @@ function parseKosher(row: Row): Product["kosher"] {
 
 /** "200 גרם", "1 ק״ג" or "180 מ״ל" inside a product's name. */
 function sizeInName(name: string): Size | null {
-  const match = name.match(/(\d+(?:\.\d+)?)\s*(גרם|ק["״]?ג|מ["״]?ל|ליטר)(?![א-ת])/);
+  // Not the weight of one piece: "3 יח' של 55 גרם", "מנות 10 גרם".
+  const match = name.match(/(?<!(?:של|מנות)\s*|[\d.])(\d+(?:\.\d+)?)\s*(גרם|גר|ג|ק["״]?ג|מ["״]?ל|ליטר)(?![א-ת])/);
   if (!match) return null;
   const value = Number(match[1]);
   const unit = match[2]!;
-  if (unit === "גרם") return { value, unit: "g" };
+  if (unit.startsWith("ג")) return { value, unit: "g" };
   if (unit.startsWith("ק")) return { value, unit: "kg" };
   return { value: unit.startsWith("מ") ? value / 1000 : value, unit: "l" };
 }
@@ -83,7 +84,8 @@ function parseRow(type: ProductType, row: Row): Product | null {
     country: COUNTRY_ALIASES[country] ?? country,
     description: pick(row, "תאור", "הערות מקצועיות", "הערה:"),
     price: parsePrice(row["מחירון"]),
-    packSize: variableWeight ? 1 : Math.max(1, Math.floor(Number(row["גורם אירוז"])) || 1),
+    // A fractional pack is a weight, not a number of units.
+    packSize: variableWeight || !Number.isInteger(Number(row["גורם אירוז"])) ? 1 : Math.max(1, Number(row["גורם אירוז"])),
     variableWeight,
     isNew: isTrue(row["IsNew"]),
     kosher: parseKosher(row),
