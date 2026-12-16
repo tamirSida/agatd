@@ -23,7 +23,7 @@ function Customers({ user }: { user: Person }) {
               <li key={c.id}>
                 <Card className="grid h-full content-start gap-3">
                   <div className="min-w-0">
-                    <h2 className="truncate font-bold" dir="auto">{c.name}</h2>
+                    <h2 className="truncate font-bold"><bdi>{c.name}</bdi></h2>
                     {[c.contactName, c.address, c.email].filter(Boolean).map((line) => <p key={line} className="truncate text-sm text-muted"><bdi>{line}</bdi></p>)}
                   </div>
                   {c.phone && (

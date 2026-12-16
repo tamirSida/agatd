@@ -4,7 +4,7 @@ import { parsePrice } from "./price";
 export { parsePrice };
 
 export const MAX_QUANTITY = 9999;
-export const MAX_LINES = 300;
+export const MAX_LINES = 1000;
 
 // ---------- cart ----------
 

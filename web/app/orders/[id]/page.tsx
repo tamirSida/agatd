@@ -49,7 +49,7 @@ function Items({ order, staff }: { order: Order; staff: boolean }) {
           <li key={`${item.productId}-${i}`} className="grid grid-cols-[3rem_1fr_auto] items-center gap-x-3 border-t border-line px-4 py-3 sm:px-5">
             <ProductImage src={byId.get(item.productId)?.image} className="size-12 rounded-lg" />
             <div className="min-w-0">
-              <p className="leading-snug font-medium" dir="auto">{item.name}</p>
+              <p className="leading-snug font-medium"><bdi>{item.name}</bdi></p>
               <p className="flex flex-wrap gap-x-2 text-sm text-muted">
                 {staff && <bdi className="tabular">{item.barcode}</bdi>}
                 <Price value={item.unitPrice} className="text-sm font-normal" />
@@ -124,14 +124,14 @@ function StaffNote({ order }: { order: Order }) {
   );
 }
 
-/** Lets an admin hand the order to a worker. */
+/** Lets an admin hand the order to a colleague. */
 function Assign({ order }: { order: Order }) {
   const t = useT();
   const people = usePeople(true);
-  const workers = people.data.filter((p) => p.role === "agent" && (p.active || p.id === order.agentId));
+  const workers = people.data.filter((p) => p.role !== "client" && (p.active || p.id === order.agentId));
   return (
     <Card className="no-print">
-      <SelectField label={t("assignedTo")} value={order.agentId ?? ""} disabled={people.status !== "ready"}
+      <SelectField label={t("assignedTo")} value={workers.some((w) => w.id === order.agentId) ? order.agentId! : ""} disabled={people.status !== "ready"}
         options={[{ value: "", label: t("unassigned") }, ...workers.map((w) => ({ value: w.id, label: w.name }))]}
         onChange={(e) => assignOrder(order, e.target.value || null).then(() => toast.success(t("saved")), () => toast.error(t("actionFailed")))} />
     </Card>
@@ -144,7 +144,7 @@ function Contact({ agentId, message }: { agentId: string; message: string }) {
   const [worker, setWorker] = useState<Person | null>(null);
   useEffect(() => onSnapshot(doc(db, "users", agentId), (s) => setWorker(s.exists() ? toPerson(s.id, s.data()) : null), () => setWorker(null)), [agentId]);
   if (!worker) return null;
-  return <Card className="no-print grid gap-3"><div><h2 className="font-bold">{t("contactUs")}</h2><p dir="auto">{worker.name}</p></div><ContactLinks phone={worker.phone} message={message} /></Card>;
+  return <Card className="no-print grid gap-3"><div><h2 className="font-bold">{t("contactUs")}</h2><p><bdi>{worker.name}</bdi></p></div><ContactLinks phone={worker.phone} message={message} /></Card>;
 }
 
 function OrderDetails({ order, user }: { order: Order; user: Person }) {
@@ -187,7 +187,7 @@ function OrderDetails({ order, user }: { order: Order; user: Person }) {
         <div className="flex items-start gap-1">
           <Link href="/orders" aria-label={t("back")} className="no-print -ms-2 grid size-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-brand-soft hover:text-brand"><ArrowRight className="size-5 ltr:-scale-x-100" /></Link>
           <div className="min-w-0 flex-1 pt-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-2xl font-bold" dir="auto">{staff ? order.customer : title}</h1><StatusBadge status={order.status} /></div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-2xl font-bold"><bdi>{staff ? order.customer : title}</bdi></h1><StatusBadge status={order.status} /></div>
             <p className="text-muted">{staff && `${title} · `}{dateTime(order.createdAt)}</p>
           </div>
           <IconButton label={t("exportCsv")} onClick={download} className="no-print"><Download className="size-5" /></IconButton>

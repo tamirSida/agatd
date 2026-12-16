@@ -95,8 +95,8 @@ export function OrderRow({ order, user }: { order: Order; user: Person }) {
     <li className="relative grid gap-x-4 gap-y-3 rounded-2xl border border-line bg-white p-4 shadow-card transition-shadow hover:shadow-lift sm:grid-cols-[1fr_auto_8rem_auto] sm:items-center">
       <div className="min-w-0">
         {/* The link covers the whole row; the action button sits above it. */}
-        <Link href={`/orders/${order.id}`} className="block truncate text-base font-bold after:absolute after:inset-0 after:rounded-2xl" dir="auto">
-          {staff ? order.customer : t("orderNo", { n: orderNumber(order.id) })}
+        <Link href={`/orders/${order.id}`} className="block truncate text-base font-bold after:absolute after:inset-0 after:rounded-2xl">
+          <bdi>{staff ? order.customer : t("orderNo", { n: orderNumber(order.id) })}</bdi>
         </Link>
         <p className="text-sm text-muted">{staff && <><bdi className="tabular">{orderNumber(order.id)}</bdi> · </>}{dateTime(order.createdAt)} · {t("lines", { n: order.items.length })}</p>
       </div>

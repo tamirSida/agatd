@@ -34,6 +34,8 @@ describe("parseSheet", () => {
     expect(x).toMatchObject({ id: "1030000055", barcode: "" });
     expect(x!.specs.some((s) => s.key === "age")).toBe(false);
   });
+  it("ignores impossible volumes", () =>
+    expect(parseSheet("alcohol", alcohol.replace(",0.7,40.00%", ",0.011,40.00%"))[0]!.size).toBeNull());
   it("reads weights as grams, kilos or litres", () => {
     expect(parseSheet("food", food).map((p) => p.size)).toEqual([
       { value: 1.32, unit: "l" }, { value: 150, unit: "g" }, { value: 3.1, unit: "kg" },

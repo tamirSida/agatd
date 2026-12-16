@@ -41,7 +41,7 @@ function parseSize(row: Row, category: string): Size | null {
   const match = raw.match(/^([\d.]+)\s*(?:ליטר|ל'?)?$/);
   if (!match) return { value: raw, unit: "" };
   const value = Number(match[1]);
-  if (volume) return { value, unit: "l" };
+  if (volume) return value < 0.02 || value > 100 ? null : { value, unit: "l" }; // a typo in the sheet
   if (LIQUID_FOODS.has(category)) return { value, unit: value < 20 ? "l" : "g" };
   // The sheet mixes units: small numbers are kilos, the rest are grams.
   return { value, unit: value < 10 ? "kg" : "g" };

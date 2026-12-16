@@ -68,7 +68,7 @@ function PersonForm({ person, client, role, workers, isSelf, onClose, onCreated 
         <TextField label={t("phone")} type="tel" dir="ltr" className="rtl:text-right" autoComplete="off" optional error={error("phone")} {...field("phone")} />
         {isClient && (
           <>
-            <SelectField label={t("worker")} value={form.agentId ?? ""} onChange={(e) => setForm({ ...form, agentId: e.target.value || null })}
+            <SelectField label={t("worker")} value={workers.some((w) => w.id === form.agentId) ? form.agentId! : ""} onChange={(e) => setForm({ ...form, agentId: e.target.value || null })}
               options={[{ value: "", label: t("unassigned") }, ...workers.map((w) => ({ value: w.id, label: w.name }))]} />
             <TextField label={t("contactName")} optional autoComplete="off" {...field("contactName")} />
             <TextField label={t("address")} optional autoComplete="off" {...field("address")} />
@@ -143,7 +143,7 @@ function People({ user }: { user: Person }) {
                   <button type="button" onClick={() => setEditing(p)} className="flex w-full items-center gap-3 p-4 text-start -outline-offset-3 transition-colors hover:bg-brand-soft/60">
                     <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft font-bold text-brand-deep">{p.name.slice(0, 1).toUpperCase()}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium" dir="auto">{p.name}</span>
+                      <span className="block truncate font-medium"><bdi>{p.name}</bdi></span>
                       <span className="block truncate text-sm text-muted"><bdi>{p.email}</bdi></span>
                     </span>
                     <span className="grid shrink-0 justify-items-end gap-1 text-sm">
@@ -160,7 +160,7 @@ function People({ user }: { user: Person }) {
 
       {editing && (
         <PersonForm key={editing === "new" ? "new" : editing.id} person={editing === "new" ? null : editing} client={editing === "new" ? undefined : clientById.get(editing.id)} role={role}
-          workers={people.data.filter((p) => p.role === "agent" && p.active)} isSelf={editing !== "new" && editing.id === user.id} onClose={() => setEditing(null)}
+          workers={people.data.filter((p) => p.role !== "client" && p.active)} isSelf={editing !== "new" && editing.id === user.id} onClose={() => setEditing(null)}
           onCreated={(person, password) => { setEditing(null); setRole(person.role); setInvite({ person, password }); }} />
       )}
       {invite && <Invite {...invite} onClose={() => setInvite(null)} />}

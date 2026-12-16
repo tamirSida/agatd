@@ -58,7 +58,7 @@ function Cart({ user, client, cart }: { user: Person; client: ClientProfile; car
           <li key={line.productId} className="grid grid-cols-[4.5rem_1fr_auto] gap-x-3 gap-y-2 rounded-2xl border border-line bg-white p-3 shadow-card sm:grid-cols-[4.5rem_1fr_10rem_7rem_auto] sm:items-center">
             <ProductImage src={line.product?.image} className="size-18 rounded-lg" />
             <div className="min-w-0">
-              <p className="leading-snug font-medium" dir="auto">{line.name}</p>
+              <p className="leading-snug font-medium"><bdi>{line.name}</bdi></p>
               {line.available ? <Price value={line.unitPrice} className="text-sm font-normal text-muted" /> : <p className="text-sm text-danger">{t("productGone")}</p>}
             </div>
             <IconButton label={`${t("remove")}: ${line.name}`} onClick={() => {

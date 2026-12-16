@@ -85,7 +85,7 @@ function Images() {
                     <ProductImage src={imageOf(p)} className="aspect-square w-full p-3" />
                     <span className="absolute end-2 bottom-2 grid size-9 place-items-center rounded-full bg-brand text-white">{progress && target.current?.id === p.id ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <ImageUp className="size-4" aria-hidden />}</span>
                   </span>
-                  <span className="grid gap-0.5 p-3 pt-1"><span className="line-clamp-2 text-sm font-medium" dir="auto">{p.name}</span><bdi className="tabular text-xs text-muted">{p.barcode || p.sku}</bdi></span>
+                  <span className="grid gap-0.5 p-3 pt-1"><span className="line-clamp-2 text-sm font-medium"><bdi>{p.name}</bdi></span><bdi className="tabular text-xs text-muted">{p.barcode || p.sku}</bdi></span>
                 </button>
               </li>
             ))}

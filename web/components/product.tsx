@@ -1,8 +1,8 @@
 "use client";
 import clsx from "clsx";
-import { Heart, Minus, Package, Plus, Trash2, Wine } from "lucide-react";
+import { Heart, Minus, Plus, Trash2, Wine } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useState } from "react";
+import { Fragment, memo, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { Key } from "@/lib/i18n";
 import { useFormat, useT } from "@/lib/lang";
@@ -16,9 +16,9 @@ import { Sheet } from "./ui/sheet";
 export function ProductImage({ src, className, eager }: { src: string | null | undefined; className?: string; eager?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <div className={clsx("grid place-items-center overflow-hidden bg-white", className)}>
+    <div className={clsx("relative grid place-items-center overflow-hidden bg-white", className)}>
       {src && failed !== src
-        ? <img src={src} alt="" loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} className="size-full object-contain" />
+        ? <img src={src} alt="" loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} className="absolute inset-0 size-full object-contain p-[inherit]" />
         : <Wine className="size-1/3 max-w-12 stroke-1 text-line" aria-hidden />}
     </div>
   );
@@ -83,13 +83,13 @@ export function AddToCart({ product }: { product: Product }) {
   const add = (n: number) => (user ? setQuantity(product, quantity + n) : router.push("/login"));
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] gap-2">
       {quantity > 0
         ? <Stepper product={product} quantity={quantity} />
         : <Button disabled={loading} onClick={() => add(1)} aria-label={`${t("addToCart")}: ${product.name}`} className="px-2"><Plus className="size-4" aria-hidden />{t("add")}</Button>}
       {product.packSize > 1 && (
         <Button variant="secondary" disabled={loading || quantity >= MAX_QUANTITY} onClick={() => add(product.packSize)} aria-label={`${t("addCaseLabel", { n: product.packSize })}: ${product.name}`} className="px-2">
-          <Package className="size-4 shrink-0" aria-hidden />{t("addCase", { n: product.packSize })}
+          {t("addCase", { n: product.packSize })}
         </Button>
       )}
     </div>
@@ -116,14 +116,14 @@ export const ProductCard = memo(function ProductCard({ product, onOpen }: { prod
       <button type="button" onClick={() => onOpen(product.id)} className="flex flex-1 flex-col text-start -outline-offset-3">
         <ProductImage src={product.image} className="aspect-square w-full p-4" />
         <span className="flex flex-1 flex-col gap-1 px-3 sm:px-4">
-          <span className="line-clamp-2 leading-snug font-medium" dir="auto">{product.name}</span>
-          <span className="line-clamp-1 text-sm text-muted">{[product.brand, product.country, sizeText(product.size)].filter(Boolean).join(" · ")}</span>
+          <span className="line-clamp-2 leading-snug font-medium"><bdi>{product.name}</bdi></span>
+          <span className="line-clamp-1 text-sm text-muted">{[product.brand, product.country, sizeText(product.size)].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && " · "}<bdi>{part}</bdi></Fragment>)}</span>
           <span className="mt-auto pt-1"><Price value={product.price} className={product.price === null ? "" : "text-lg"} /></span>
         </span>
       </button>
       <div className="p-3 pt-2 sm:px-4 sm:pb-4"><AddToCart product={product} /></div>
-      {product.isNew && <span className="pointer-events-none absolute start-3 top-3 rounded-full bg-brand px-2.5 py-0.5 text-sm font-bold text-white">{t("isNew")}</span>}
-      <LikeButton product={product} className="absolute end-1 top-1 bg-white/85" />
+      {product.isNew && <span className="pointer-events-none absolute start-3 top-3 z-10 rounded-full bg-brand px-2.5 py-0.5 text-sm font-bold text-white">{t("isNew")}</span>}
+      <LikeButton product={product} className="absolute end-1 top-1 z-10 bg-white/85" />
     </li>
   );
 });

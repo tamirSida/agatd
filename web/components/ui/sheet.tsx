@@ -18,7 +18,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: { open: 
         <Dialog.Content aria-describedby={undefined}
           className={clsx("fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-2xl bg-white shadow-lift outline-none animate-rise sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[88dvh] sm:rounded-2xl", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
           <div className="flex items-center gap-2 border-b border-line py-2 ps-5 pe-2">
-            <Dialog.Title className="flex-1 text-lg font-bold" dir="auto">{title}</Dialog.Title>
+            <Dialog.Title className="flex-1 text-lg font-bold"><bdi>{title}</bdi></Dialog.Title>
             <Dialog.Close asChild><IconButton label={t("close")}><X className="size-5" /></IconButton></Dialog.Close>
           </div>
           <div className="overflow-y-auto overscroll-contain p-5">{children}</div>
