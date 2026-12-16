@@ -56,6 +56,8 @@ service cloud.firestore {
       function statuses() { return ['pending', 'processing', 'shipped', 'completed', 'cancelled']; }
       function oldHistory() { return resource.data.get('history', []); }
       function keepsHistory() { return oldHistory().size() == 0 || request.resource.data.get('history', [])[0:oldHistory().size()] == oldHistory(); }
+      // A customer adds at most one entry at a time: placing the order, or cancelling it.
+      function addsOneEntry(before) { return request.resource.data.get('history', []).size() <= before + 1; }
       function isMine() { return resource.data.clientId == request.auth.uid; }
       function isMyCustomers() { return isWorker() && resource.data.agentId == request.auth.uid; }
 
@@ -68,7 +70,7 @@ service cloud.firestore {
         && request.resource.data.clientEmail == request.auth.token.email
         && request.resource.data.get('clientName', null) in [null, request.auth.token.email, get(clientPath(request.auth.uid)).data.get('name', null)]
         && request.resource.data.agentId == get(clientPath(request.auth.uid)).data.get('agentId', null)
-        && request.resource.data.status == 'pending'
+        && request.resource.data.status == 'pending' && addsOneEntry(0)
         && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 1000
         && shortText(request.resource.data.get('notes', ''), 2000)
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
@@ -79,7 +81,7 @@ service cloud.firestore {
         // A customer may only cancel, and only before work starts.
         || (isActive() && isMine() && changed().hasOnly(['status', 'updatedAt', 'history'])
             && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
-            && keepsHistory()));
+            && keepsHistory() && addsOneEntry(oldHistory().size())));
 
       allow delete: if isAdmin();
     }

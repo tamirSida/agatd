@@ -70,13 +70,13 @@ function PersonForm({ person, client, role, workers, customers, isKnown, isSelf,
         )}
         <TextField label={t(isClient ? "businessName" : "fullName")} autoComplete="off" error={error("name")} {...field("name")} />
         <TextField label={t("email")} type="email" dir="ltr" autoComplete="off" disabled={!!person} error={error("email")} {...field("email")} />
-        <TextField label={t("phone")} type="tel" dir="ltr" className="rtl:text-right" autoComplete="off" optional error={error("phone")} {...field("phone")} />
+        <TextField label={t("phone")} type="tel" dir="ltr" className="rtl:text-right" maxLength={40} autoComplete="off" optional error={error("phone")} {...field("phone")} />
         {isClient && (
           <>
             <SelectField label={t("worker")} value={workers.some((w) => w.id === form.agentId) ? form.agentId! : ""} onChange={(e) => setForm({ ...form, agentId: e.target.value || null })}
               options={[{ value: "", label: t("unassigned") }, ...workers.filter((w) => w.active || w.id === client?.agentId).map((w) => ({ value: w.id, label: w.active ? w.name : t("inactiveName", { name: w.name }) }))]} />
-            <TextField label={t("contactName")} optional autoComplete="off" {...field("contactName")} />
-            <TextField label={t("address")} optional autoComplete="off" {...field("address")} />
+            <TextField label={t("contactName")} optional maxLength={120} autoComplete="off" {...field("contactName")} />
+            <TextField label={t("address")} optional maxLength={300} autoComplete="off" {...field("address")} />
             <TextField label={t("taxId")} optional inputMode="numeric" dir="ltr" className="rtl:text-right" autoComplete="off" {...field("taxId")} />
           </>
         )}

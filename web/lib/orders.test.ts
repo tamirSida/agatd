@@ -93,6 +93,9 @@ describe("orders", () => {
     expect(lineIssues([line({ productId: "9", unitPrice: 9 })], catalog).get(0)).toEqual({ price: 140 });
     expect(lineIssues([line({ productId: "9", sku: "9", unitPrice: 9 })], new Map([["9", product({ id: "9", sku: "9", barcode: "9", name: "זול", price: 9 })]])).get(0)).toBe("mismatch");
     expect(lineIssues([line({ quantity: -100 })], catalog).get(0)).toBe("mismatch");
+    const unpriced = new Map([["1", product({ id: "1", barcode: "1", name: "x", price: null })]]);
+    expect(lineIssues([line({ unitPrice: 1 })], unpriced).get(0)).toBe("mismatch");
+    expect(lineIssues([line({ unitPrice: null })], unpriced).size).toBe(0);
   });
   it("exports CSV that Excel opens in Hebrew and that cannot run formulas", () => {
     const csv = orderCsv(toOrder("x", { ...legacy, items: [{ barcode: "1", name: '=HYPERLINK("x")', quantity: 2, unitPrice: 5 }] }), ["a", "b", "c", "d", "e", "f"], [["customer", "דנה"]]);

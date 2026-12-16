@@ -148,7 +148,7 @@ export function lineIssues(items: OrderItem[], products: Map<string, Product>): 
   items.forEach((item, i) => {
     const product = findProduct(item, products);
     const same = product && (product.barcode || product.sku) === item.barcode && sameName(product.name, item.name);
-    if (!same || item.quantity < 1) issues.set(i, "mismatch");
+    if (!same || item.quantity < 1 || (product.price === null && item.unitPrice !== null)) issues.set(i, "mismatch");
     else if (product.price !== null && product.price !== item.unitPrice) issues.set(i, { price: product.price });
   });
   return issues;

@@ -73,6 +73,8 @@ yes("a customer places an order (v1 shape)", "buyer", "create", "orders/o", { af
 yes("a customer places an order (v2 shape)", "buyer", "create", "orders/o", { after: { ...order, delivery: { address: "x" }, history: [] } });
 no("no orders under another business's name", "buyer", "create", "orders/o", { after: { ...order, clientName: "Other" } });
 yes("v1 sends no name for unnamed customers", "buyer", "create", "orders/o", { after: { ...order, clientName: null } });
+no("a new order cannot carry made-up history", "buyer", "create", "orders/o", { after: { ...order, history: [{ status: "pending" }, { status: "processing", by: "W" }] } });
+no("cancelling adds one entry only", "buyer", "update", "orders/o", { before: { ...order, history: [{ by: "B" }] }, after: { ...order, status: "cancelled", history: [{ by: "B" }, { by: "W" }, { status: "cancelled" }] } });
 no("cancelling cannot rewrite history", "buyer", "update", "orders/o", { before: { ...order, history: [{ by: "B" }] }, after: { ...order, status: "cancelled", history: [{ by: "X" }, { status: "cancelled" }] } });
 no("no orders on behalf of others", "other", "create", "orders/o", { after: order });
 no("no orders routed to another worker", "buyer", "create", "orders/o", { after: { ...order, agentId: "other" } });
