@@ -9,6 +9,7 @@ import { useFormat, useT } from "@/lib/lang";
 import { changeStatus, OrderChangedError } from "@/lib/order-actions";
 import { nextStatuses, orderNumber } from "@/lib/orders";
 import type { Order, OrderStatus, Person } from "@/lib/types";
+import { Price } from "./product";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/sheet";
 
@@ -87,9 +88,12 @@ export function StatusActions({ order, user, only, size }: { order: Order; user:
   );
 }
 
+/** An order where nothing has a list price has no meaningful total. */
+export const OrderTotal = ({ order, className }: { order: Order; className?: string }) => <Price value={order.total || null} className={className} />;
+
 export function OrderRow({ order, user }: { order: Order; user: Person }) {
   const t = useT();
-  const { money, dateTime } = useFormat();
+  const { dateTime } = useFormat();
   const staff = user.role !== "client";
   return (
     <li className="relative grid gap-x-4 gap-y-3 rounded-2xl border border-line bg-white p-4 shadow-card transition-shadow hover:shadow-lift sm:grid-cols-[1fr_auto_8rem_auto] sm:items-center">
@@ -98,11 +102,11 @@ export function OrderRow({ order, user }: { order: Order; user: Person }) {
         <Link href={`/orders/${order.id}`} className="block truncate text-base font-bold after:absolute after:inset-0 after:rounded-2xl">
           <bdi>{staff ? order.customer : t("orderNo", { n: orderNumber(order.id) })}</bdi>
         </Link>
-        <p className="text-sm text-muted">{staff && <><bdi className="tabular">{orderNumber(order.id)}</bdi> · </>}{dateTime(order.createdAt)} · {t("lines", { n: order.items.length })}</p>
+        <p className="text-sm text-muted">{staff && <><bdi className="tabular">{orderNumber(order.id)}</bdi> · </>}<bdi>{dateTime(order.createdAt)}</bdi> · {t("lines", { n: order.items.length })}</p>
       </div>
       <div className="flex items-center justify-between gap-3 sm:contents">
         <StatusBadge status={order.status} />
-        <bdi className="tabular text-lg font-bold sm:text-end">{money(order.total)}</bdi>
+        <OrderTotal order={order} className="text-lg sm:text-end" />
       </div>
       {staff && (order.status === "pending" || order.status === "processing" || order.status === "shipped") && (
         <div className="relative grid sm:w-44"><StatusActions order={order} user={user} only="next" size="sm" /></div>

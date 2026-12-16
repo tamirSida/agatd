@@ -29,7 +29,7 @@ test("the whole order: customer places it, worker processes it, customer follows
   await page.getByRole("button", { name: /^הוספת ארגז של 6/ }).click();
   await page.getByRole("button", { name: /^הוספת יחידה/ }).click();
   await page.getByRole("link", { name: /עגלה/ }).filter({ visible: true }).click();
-  await expect(page.getByText("1 ארגזים + 1 יח׳")).toBeVisible();
+  await expect(page.getByText("ארגז אחד + 1 יח׳")).toBeVisible();
   await expect(page.getByLabel("כתובת אספקה")).toHaveValue("הגפן 4, כרמיאל");
   await noSidewaysScroll(page);
   await page.getByLabel("הערות להזמנה").fill("עד 14:00");

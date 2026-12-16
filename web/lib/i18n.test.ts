@@ -8,5 +8,10 @@ describe("i18n", () => {
       expect(vars(dictionaries.en[k]), k).toEqual(vars(dictionaries.he[k]));
     }
   });
+  it("uses the singular wording for one", () => {
+    expect(translate("he", "cases", { n: 1 })).toBe("ארגז אחד");
+    expect(translate("he", "cases", { n: 2 })).toBe("2 ארגזים");
+    expect(translate("en", "units", { n: 1 })).toBe("1 unit");
+  });
   it("fills placeholders", () => expect(translate("en", "caseOf", { n: 6 })).toContain("6"));
 });

@@ -32,6 +32,8 @@ const he = {
   addToCart: "הוספה לעגלה", add: "הוספה", addCase: "ארגז ({n})", addCaseLabel: "הוספת ארגז של {n} יחידות", caseOf: "ארגז: {n} יח׳", quantity: "כמות", increase: "הוספת יחידה", decrease: "הפחתת יחידה", remove: "הסרה",
   cases: "{n} ארגזים", casesAndUnits: "{n} ארגזים + {rest} יח׳", units: "{n} יחידות", lines: "{n} פריטים",
   cartEmptyTitle: "העגלה ריקה", cartEmptyBody: "מוסיפים מוצרים מהקטלוג, ביחידות או בארגזים.", browse: "לקטלוג המוצרים",
+  cases_one: "ארגז אחד", casesAndUnits_one: "ארגז אחד + {rest} יח׳", units_one: "יחידה אחת", lines_one: "פריט אחד", results_one: "מוצר אחד", showResults_one: "הצגת מוצר אחד",
+  reordered_one: "פריט אחד נוסף לעגלה", reorderSkipped_one: "פריט אחד כבר לא בקטלוג", unpricedNote_one: "לא כולל פריט אחד ללא מחיר.", priceChangedSummary_one: "מחיר אחד שונה מהמחירון של היום.", imagesUploaded_one: "תמונה אחת נשמרה", imagesUnmatched_one: "קובץ אחד לא תואם לאף ברקוד", imagesFailed_one: "קובץ אחד לא עלה",
   productGone: "המוצר כבר לא בקטלוג ולא ייכלל בהזמנה", addedToCart: "נוסף לעגלה", removedFromCart: "{name} הוסר מהעגלה", undo: "החזרה",
   deliveryDetails: "פרטי אספקה", contactName: "איש קשר", phone: "טלפון", address: "כתובת אספקה", orderNotes: "הערות להזמנה", orderNotesHint: "למשל שעות קבלת סחורה",
   total: "סה״כ", totalNote: "לפי מחירון. המחיר הסופי נקבע מול AGAT&D.", unpricedNote: "לא כולל {n} פריטים ללא מחיר.",
@@ -94,6 +96,8 @@ const en: Record<Key, string> = {
   addToCart: "Add to cart", add: "Add", addCase: "Case ({n})", addCaseLabel: "Add a case of {n} units", caseOf: "Case of {n}", quantity: "Quantity", increase: "Add one", decrease: "Remove one", remove: "Remove",
   cases: "{n} cases", casesAndUnits: "{n} cases + {rest} units", units: "{n} units", lines: "{n} items",
   cartEmptyTitle: "Your cart is empty", cartEmptyBody: "Add products from the catalog, by the unit or by the case.", browse: "Browse products",
+  cases_one: "1 case", casesAndUnits_one: "1 case + {rest} units", units_one: "1 unit", lines_one: "1 item", results_one: "1 product", showResults_one: "Show 1 product",
+  reordered_one: "1 item added to your cart", reorderSkipped_one: "1 item is no longer in the catalog", unpricedNote_one: "Excludes 1 item without a price.", priceChangedSummary_one: "1 price differs from today's price list.", imagesUploaded_one: "1 image saved", imagesUnmatched_one: "1 file doesn't match any barcode", imagesFailed_one: "1 file failed to upload",
   productGone: "No longer in the catalog; it won't be included in the order", addedToCart: "Added to cart", removedFromCart: "{name} removed from the cart", undo: "Undo",
   deliveryDetails: "Delivery details", contactName: "Contact person", phone: "Phone", address: "Delivery address", orderNotes: "Order notes", orderNotesHint: "For example, receiving hours",
   total: "Total", totalNote: "At list prices. AGAT&D confirms the final price.", unpricedNote: "Excludes {n} items without a price.",
@@ -124,5 +128,6 @@ const en: Record<Key, string> = {
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { he, en };
 
+/** Fills a message's placeholders. When n is 1 and the message has a "_one" wording, that is used. */
 export const translate = (lang: Lang, key: Key, vars: Record<string, string | number> = {}) =>
-  dictionaries[lang][key].replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));
+  (String(vars.n) === "1" && (dictionaries[lang] as Record<string, string>)[`${key}_one`] || dictionaries[lang][key]).replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));

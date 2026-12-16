@@ -64,7 +64,7 @@ function Cart({ user, client, cart }: { user: Person; client: ClientProfile; car
             <IconButton label={`${t("remove")}: ${line.name}`} onClick={() => {
               replaceCart(cart.filter((i) => itemId(i) !== line.productId));
               toast(t("removedFromCart", { name: line.name }), { action: { label: t("undo"), onClick: () => replaceCart(cart) } });
-            }} className="sm:order-last"><Trash2 className="size-4.5" /></IconButton>
+            }} className="justify-self-end sm:order-last"><Trash2 className="size-4.5" /></IconButton>
             {line.product && (
               <>
                 <div className="col-span-2 grid max-w-40 gap-1 sm:col-span-1">

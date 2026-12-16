@@ -32,8 +32,9 @@ export function ErrorMessage({ onRetry }: { onRetry(): void }) {
   return <div role="alert"><Message icon={CircleAlert} title={t("errorTitle")} body={t("errorBody")}><Button onClick={onRetry}>{t("retry")}</Button></Message></div>;
 }
 
-export const Card = ({ className, children }: { className?: string; children: ReactNode }) =>
-  <section className={clsx("rounded-2xl border border-line bg-white p-4 shadow-card sm:p-5", className)}>{children}</section>;
+/** `flush` leaves the padding to the content, for rows that reach the edges. */
+export const Card = ({ className, flush, children }: { className?: string; flush?: boolean; children: ReactNode }) =>
+  <section className={clsx("rounded-2xl border border-line bg-white shadow-card", !flush && "p-4 sm:p-5", className)}>{children}</section>;
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (

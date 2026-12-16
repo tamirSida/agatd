@@ -1,6 +1,6 @@
 "use client";
 import clsx from "clsx";
-import { Heart, Minus, Plus, Trash2, Wine } from "lucide-react";
+import { Heart, Minus, Package, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, memo, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ export function ProductImage({ src, className, eager }: { src: string | null | u
     <div className={clsx("relative grid place-items-center overflow-hidden bg-white", className)}>
       {src && failed !== src
         ? <img src={src} alt="" loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} className="absolute inset-0 size-full object-contain p-[inherit]" />
-        : <Wine className="size-1/3 max-w-12 stroke-1 text-line" aria-hidden />}
+        : <Package className="size-1/3 max-w-12 stroke-1 text-muted/40" aria-hidden />}
     </div>
   );
 }
@@ -83,7 +83,7 @@ export function AddToCart({ product }: { product: Product }) {
   const add = (n: number) => (user ? setQuantity(product, quantity + n) : router.push("/login"));
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] gap-2">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
       {quantity > 0
         ? <Stepper product={product} quantity={quantity} />
         : <Button disabled={loading} onClick={() => add(1)} aria-label={`${t("addToCart")}: ${product.name}`} className="px-2"><Plus className="size-4" aria-hidden />{t("add")}</Button>}

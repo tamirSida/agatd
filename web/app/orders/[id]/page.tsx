@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Guard, NotFound } from "@/components/guard";
-import { Progress, StatusActions, StatusBadge } from "@/components/order";
+import { OrderTotal, Progress, StatusActions, StatusBadge } from "@/components/order";
 import { CaseNote, Price, ProductImage } from "@/components/product";
 import { Button, buttonClass, IconButton } from "@/components/ui/button";
 import { SelectField, TextArea } from "@/components/ui/field";
@@ -39,7 +39,7 @@ function Items({ order, staff }: { order: Order; staff: boolean }) {
   const { byId } = useCatalog();
   const drift = staff ? priceDrift(order.items, byId) : new Map<string, number>();
   return (
-    <Card className="p-0 sm:p-0">
+    <Card flush>
       <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-5">
         <h2 className="font-bold">{t("items")}</h2>
         {drift.size > 0 && <p className="no-print flex items-center gap-1.5 text-sm text-amber-900"><TriangleAlert className="size-4" aria-hidden />{t("priceChangedSummary", { n: drift.size })}</p>}
@@ -65,7 +65,7 @@ function Items({ order, staff }: { order: Order; staff: boolean }) {
         ))}
       </ul>
       <div className="border-t border-line p-4 sm:px-5">
-        <div className="flex items-baseline justify-between"><span>{t("total")} <span className="text-sm text-muted">({t("units", { n: order.units })})</span></span><bdi className="tabular text-xl font-bold">{money(order.total)}</bdi></div>
+        <div className="flex items-baseline justify-between"><span>{t("total")} <span className="text-sm text-muted">({t("units", { n: order.units })})</span></span><OrderTotal order={order} className="text-xl" /></div>
         <p className="text-sm text-muted">{t("totalNote")} {order.unpriced > 0 && t("unpricedNote", { n: order.unpriced })}</p>
       </div>
     </Card>
@@ -188,7 +188,7 @@ function OrderDetails({ order, user }: { order: Order; user: Person }) {
           <Link href="/orders" aria-label={t("back")} className="no-print -ms-2 grid size-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-brand-soft hover:text-brand"><ArrowRight className="size-5 ltr:-scale-x-100" /></Link>
           <div className="min-w-0 flex-1 pt-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-2xl font-bold"><bdi>{staff ? order.customer : title}</bdi></h1><StatusBadge status={order.status} /></div>
-            <p className="text-muted">{staff && `${title} · `}{dateTime(order.createdAt)}</p>
+            <p className="text-muted">{staff && <><bdi>{title}</bdi> · </>}<bdi>{dateTime(order.createdAt)}</bdi></p>
           </div>
           <IconButton label={t("exportCsv")} onClick={download} className="no-print"><Download className="size-5" /></IconButton>
           <IconButton label={t("print")} onClick={() => window.print()} className="no-print"><Printer className="size-5" /></IconButton>
